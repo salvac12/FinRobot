@@ -64,8 +64,8 @@ export async function GET() {
 
     const conversations = await Promise.all(
       conversationIds.map(async (id) => {
-        const data = await kv.get(id)
-        return { id, ...data }
+        const data = await kv.get(id) as Record<string, any> | null
+        return { id, ...(data || {}) }
       })
     )
 
