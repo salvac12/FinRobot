@@ -1,9 +1,16 @@
 import { NextResponse } from 'next/server'
 import OpenAI from 'openai'
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-})
+// Lazy initialization para evitar errores durante el build
+let openai: OpenAI | null = null
+function getOpenAI() {
+  if (!openai) {
+    openai = new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY || 'dummy-key-for-build',
+    })
+  }
+  return openai
+}
 
 // Contextos por portfolio
 const PORTFOLIO_CONTEXTS = {
@@ -218,7 +225,7 @@ Responde de forma clara y accionable.`
       { role: 'user' as const, content: message }
     ]
 
-    const completion = await openai.chat.completions.create({
+    const completion = await getOpenAI().chat.completions.create({
       model: 'gpt-4o',
       messages,
       temperature: 0.3,
