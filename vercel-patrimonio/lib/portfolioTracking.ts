@@ -19,9 +19,15 @@ export type TrackedPosition = {
   currentPrice: number
   currentValue: number
 
-  // P&L calculado
+  // P&L calculado (desde compra)
   pnl: number
   pnlPct: number
+
+  // YTD metrics (calculados)
+  ytdPnl?: number
+  ytdPnlPct?: number
+  holdingPeriodDays?: number
+  annualizedReturn?: number
 
   // Metadata
   currency: 'EUR'
@@ -441,3 +447,104 @@ export const TOTAL_POSITIONS_TRACKED = ALL_TRACKED_POSITIONS.length
 export const TOTAL_COST_TRACKED = ALL_TRACKED_POSITIONS.reduce((sum, p) => sum + p.totalCost, 0)
 export const TOTAL_VALUE_TRACKED = ALL_TRACKED_POSITIONS.reduce((sum, p) => sum + p.currentValue, 0)
 export const TOTAL_PNL_TRACKED = ALL_TRACKED_POSITIONS.reduce((sum, p) => sum + p.pnl, 0)
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CÁLCULOS YTD (Year-to-Date) Y DESDE COMPRA
+// ═══════════════════════════════════════════════════════════════════════════
+
+const START_OF_YEAR = new Date('2026-01-01')
+const TODAY = new Date(VERIFICATION_DATE)
+
+function calculateYTDMetrics(position: TrackedPosition): {
+  ytdPnl: number
+  ytdPnlPct: number
+  holdingPeriodDays: number
+  annualizedReturn: number
+} {
+  const purchaseDate = new Date(position.fechaCompra)
+  const holdingPeriodDays = Math.floor((TODAY.getTime() - purchaseDate.getTime()) / (1000 * 60 * 60 * 24))
+  const daysIn2026 = Math.floor((TODAY.getTime() - START_OF_YEAR.getTime()) / (1000 * 60 * 60 * 24))
+
+  let ytdPnl: number
+  let ytdPnlPct: number
+
+  // Si la compra fue en 2026, todo el P&L es YTD
+  if (purchaseDate >= START_OF_YEAR) {
+    ytdPnl = position.pnl
+    ytdPnlPct = position.pnlPct
+  } else {
+    // Para posiciones anteriores a 2026, estimamos proporcionalmente
+    // Aproximación lineal: P&L generado en 2026 = P&L total * (días en 2026 / días totales)
+    const totalDays = holdingPeriodDays
+    if (totalDays > 0 && daysIn2026 > 0) {
+      ytdPnl = position.pnl * (daysIn2026 / totalDays)
+      ytdPnlPct = position.totalCost > 0 ? (ytdPnl / position.totalCost) * 100 : 0
+    } else {
+      ytdPnl = 0
+      ytdPnlPct = 0
+    }
+  }
+
+  // Rentabilidad anualizada
+  const annualizedReturn = holdingPeriodDays > 0
+    ? position.pnlPct * (365 / holdingPeriodDays)
+    : 0
+
+  return {
+    ytdPnl,
+    ytdPnlPct,
+    holdingPeriodDays,
+    annualizedReturn
+  }
+}
+
+// Obtener todas las posiciones con métricas YTD calculadas
+export function getPositionsWithYTD(): TrackedPosition[] {
+  return ALL_TRACKED_POSITIONS.map(position => {
+    const ytdMetrics = calculateYTDMetrics(position)
+    return {
+      ...position,
+      ...ytdMetrics
+    }
+  })
+}
+
+// Estadísticas YTD globales
+export function getTotalYTDStats() {
+  const positionsWithYTD = getPositionsWithYTD()
+  const totalCost = positionsWithYTD.reduce((sum, p) => sum + p.totalCost, 0)
+  const totalYTDPnL = positionsWithYTD.reduce((sum, p) => sum + (p.ytdPnl || 0), 0)
+  const totalYTDPnLPct = totalCost > 0 ? (totalYTDPnL / totalCost) * 100 : 0
+
+  // Separar por broker
+  const indexaPositions = positionsWithYTD.filter(p => p.broker === 'Indexa')
+  const bankinterPositions = positionsWithYTD.filter(p => p.broker === 'Bankinter')
+
+  const indexaYTDPnL = indexaPositions.reduce((sum, p) => sum + (p.ytdPnl || 0), 0)
+  const indexaCost = indexaPositions.reduce((sum, p) => sum + p.totalCost, 0)
+  const indexaYTDPct = indexaCost > 0 ? (indexaYTDPnL / indexaCost) * 100 : 0
+
+  const bankinterYTDPnL = bankinterPositions.reduce((sum, p) => sum + (p.ytdPnl || 0), 0)
+  const bankinterCost = bankinterPositions.reduce((sum, p) => sum + p.totalCost, 0)
+  const bankinterYTDPct = bankinterCost > 0 ? (bankinterYTDPnL / bankinterCost) * 100 : 0
+
+  return {
+    totalYTDPnL: totalYTDPnL.toFixed(2),
+    totalYTDPnLPct: totalYTDPnLPct.toFixed(2),
+    indexaYTDPnL: indexaYTDPnL.toFixed(2),
+    indexaYTDPct: indexaYTDPct.toFixed(2),
+    bankinterYTDPnL: bankinterYTDPnL.toFixed(2),
+    bankinterYTDPct: bankinterYTDPct.toFixed(2),
+    daysIn2026: Math.floor((TODAY.getTime() - START_OF_YEAR.getTime()) / (1000 * 60 * 60 * 24))
+  }
+}
+
+// Formatear días de holding para mostrar
+export function formatHoldingPeriod(days: number): string {
+  if (days < 30) return `${days}d`
+  if (days < 365) return `${Math.floor(days / 30)}m ${days % 30}d`
+  const years = Math.floor(days / 365)
+  const remainingDays = days % 365
+  const months = Math.floor(remainingDays / 30)
+  return `${years}a ${months}m`
+}

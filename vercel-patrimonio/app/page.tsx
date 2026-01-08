@@ -6,7 +6,7 @@ import DashboardMulti from '@/components/DashboardMulti'
 import ChatPanel from '@/components/ChatPanel'
 import PortfolioSelector from '@/components/PortfolioSelector'
 import InvestmentPlan from '@/components/InvestmentPlan'
-import PerformanceTracker from '@/components/PerformanceTracker'
+import PerformanceTrackerEnhanced from '@/components/PerformanceTrackerEnhanced'
 import PortfolioDataSetup from '@/components/PortfolioDataSetup'
 import { ALL_PORTFOLIOS, PortfolioId } from '@/lib/portfolioData'
 import { ALL_OPERATIONS } from '@/lib/portfolioPlans'
@@ -103,7 +103,7 @@ export default function Home() {
         )}
 
         {activeTab === 'performance' && (
-          <PerformanceTracker />
+          <PerformanceTrackerEnhanced />
         )}
 
         {activeTab === 'setup' && (

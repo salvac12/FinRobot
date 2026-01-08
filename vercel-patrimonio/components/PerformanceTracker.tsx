@@ -1,18 +1,29 @@
 'use client'
 
 import { useState } from 'react'
-import { ALL_TRACKED_POSITIONS, getTotalStats, getStatsByBroker, getStatsByCategory, getTopGainers, getTopLosers } from '@/lib/portfolioTracking'
+import {
+  getTotalStats,
+  getStatsByBroker,
+  getStatsByCategory,
+  getTopGainers,
+  getTopLosers,
+  getPositionsWithYTD,
+  getTotalYTDStats,
+  formatHoldingPeriod
+} from '@/lib/portfolioTracking'
 
 export default function PerformanceTracker() {
   const [view, setView] = useState<'all' | 'indexa' | 'bankinter' | 'rv' | 'rf'>('all')
 
   const totalStats = getTotalStats()
+  const ytdStats = getTotalYTDStats()
   const indexaStats = getStatsByBroker('Indexa')
   const bankinterStats = getStatsByBroker('Bankinter')
   const rvStats = getStatsByCategory('RV')
   const rfStats = getStatsByCategory('RF')
   const topGainers = getTopGainers(5)
   const topLosers = getTopLosers(5)
+  const allPositionsWithYTD = getPositionsWithYTD()
 
   const formatEUR = (value: string | number) => {
     const num = typeof value === 'string' ? parseFloat(value) : value
@@ -36,7 +47,7 @@ export default function PerformanceTracker() {
     return 'text-gray-600'
   }
 
-  const filteredPositions = ALL_TRACKED_POSITIONS.filter(p => {
+  const filteredPositions = allPositionsWithYTD.filter(p => {
     if (view === 'indexa') return p.broker === 'Indexa'
     if (view === 'bankinter') return p.broker === 'Bankinter'
     if (view === 'rv') return p.categoria === 'RV'
@@ -47,7 +58,7 @@ export default function PerformanceTracker() {
   return (
     <div className="space-y-6">
       {/* Header Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <div className="bg-white rounded-lg shadow p-6">
           <div className="text-sm font-medium text-gray-600">Inversión Total</div>
           <div className="text-2xl font-bold mt-2">{formatEUR(totalStats.totalCost)}</div>
@@ -71,11 +82,21 @@ export default function PerformanceTracker() {
         </div>
 
         <div className="bg-white rounded-lg shadow p-6">
-          <div className="text-sm font-medium text-gray-600">Rentabilidad</div>
+          <div className="text-sm font-medium text-gray-600">Rentabilidad Total</div>
           <div className={`text-2xl font-bold mt-2 ${getColorClass(totalStats.totalPnLPct)}`}>
             {formatPercent(totalStats.totalPnLPct)}
           </div>
-          <div className="text-xs text-gray-500 mt-1">Desde inicio</div>
+          <div className="text-xs text-gray-500 mt-1">Desde compra (2020)</div>
+        </div>
+
+        <div className="bg-blue-50 rounded-lg shadow p-6 border-2 border-blue-200">
+          <div className="text-sm font-medium text-blue-700">Rentabilidad YTD</div>
+          <div className={`text-2xl font-bold mt-2 ${getColorClass(ytdStats.totalYTDPnLPct)}`}>
+            {formatPercent(ytdStats.totalYTDPnLPct)}
+          </div>
+          <div className={`text-xs mt-1 ${getColorClass(ytdStats.totalYTDPnL)}`}>
+            {formatEUR(ytdStats.totalYTDPnL)} ({ytdStats.daysIn2026}d en 2026)
+          </div>
         </div>
       </div>
 
@@ -251,50 +272,47 @@ export default function PerformanceTracker() {
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ticker</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nombre</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Broker</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Participaciones</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Precio Compra</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Precio Actual</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Coste Total</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Valor Actual</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">P&L €</th>
-                <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">P&L %</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ticker</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nombre</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Broker</th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Coste</th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Valor</th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">P&L €</th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-blue-600 uppercase bg-blue-50">YTD %</th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Desde Compra</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {filteredPositions.map((position) => (
                 <tr key={position.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
                     {position.ticker}
                   </td>
-                  <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
+                  <td className="px-4 py-3 text-sm text-gray-500 max-w-[200px] truncate" title={position.nombre}>
                     {position.nombre}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                     {position.broker}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
-                    {position.shares.toFixed(2)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-500">
-                    {formatEUR(position.avgCost)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-medium text-gray-900">
-                    {formatEUR(position.currentPrice)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-right text-gray-900">
                     {formatEUR(position.totalCost)}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-medium text-gray-900">
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-right font-medium text-gray-900">
                     {formatEUR(position.currentValue)}
                   </td>
-                  <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${getColorClass(position.pnl)}`}>
+                  <td className={`px-4 py-3 whitespace-nowrap text-sm text-right font-bold ${getColorClass(position.pnl)}`}>
                     {formatEUR(position.pnl)}
                   </td>
-                  <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${getColorClass(position.pnlPct)}`}>
-                    {formatPercent(position.pnlPct)}
+                  <td className={`px-4 py-3 whitespace-nowrap text-sm text-right font-bold bg-blue-50 ${getColorClass(position.ytdPnlPct || 0)}`}>
+                    {formatPercent(position.ytdPnlPct || 0)}
+                  </td>
+                  <td className="px-4 py-3 whitespace-nowrap text-sm text-right">
+                    <div className={`font-bold ${getColorClass(position.pnlPct)}`}>
+                      {formatPercent(position.pnlPct)}
+                    </div>
+                    <div className="text-xs text-gray-400">
+                      {formatHoldingPeriod(position.holdingPeriodDays || 0)}
+                    </div>
                   </td>
                 </tr>
               ))}
