@@ -2,12 +2,14 @@
 
 import { useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { TrendingUp, TrendingDown, Calendar, RefreshCw } from 'lucide-react'
+import { TrendingUp, TrendingDown, Calendar, RefreshCw, BarChart2 } from 'lucide-react'
 import { ALL_TRACKED_POSITIONS, getTotalStats, getStatsByBroker, getStatsByCategory, getTopGainers, getTopLosers } from '@/lib/portfolioTracking'
 import { usePerformanceMetrics, useSaveSnapshot } from '@/lib/usePerformanceMetrics'
+import HistoricalCharts from './HistoricalCharts'
 
 export default function PerformanceTrackerEnhanced() {
   const [view, setView] = useState<'all' | 'indexa' | 'bankinter' | 'rv' | 'rf'>('all')
+  const [showHistorical, setShowHistorical] = useState(false)
 
   const { metrics, loading, error, refetch } = usePerformanceMetrics()
   const { saveSnapshot, saving } = useSaveSnapshot()
@@ -475,6 +477,24 @@ export default function PerformanceTrackerEnhanced() {
           </table>
         </div>
       </div>
+
+      {/* Toggle Gráficos Históricos */}
+      <div className="flex justify-center">
+        <button
+          onClick={() => setShowHistorical(!showHistorical)}
+          className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg hover:from-blue-700 hover:to-indigo-700 shadow-lg transition-all"
+        >
+          <BarChart2 className="w-5 h-5" />
+          {showHistorical ? 'Ocultar' : 'Ver'} Análisis Histórico
+        </button>
+      </div>
+
+      {/* Gráficos Históricos */}
+      {showHistorical && (
+        <div className="border-t-4 border-blue-600 pt-6">
+          <HistoricalCharts />
+        </div>
+      )}
 
       {/* Footer Note */}
       <div className="text-xs text-gray-500 text-center">
