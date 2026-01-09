@@ -2,8 +2,8 @@
 
 import { useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { TrendingUp, TrendingDown, Calendar, RefreshCw, BarChart2 } from 'lucide-react'
-import { ALL_TRACKED_POSITIONS, getTotalStats, getStatsByBroker, getStatsByCategory, getTopGainers, getTopLosers } from '@/lib/portfolioTracking'
+import { TrendingUp, TrendingDown, Calendar, RefreshCw, BarChart2, Clock } from 'lucide-react'
+import { useLivePrices, calculateLiveStats, calculateLiveStatsByBroker, calculateLiveStatsByCategory } from '@/lib/useLivePrices'
 import { usePerformanceMetrics, useSaveSnapshot } from '@/lib/usePerformanceMetrics'
 import HistoricalCharts from './HistoricalCharts'
 
@@ -11,16 +11,29 @@ export default function PerformanceTrackerEnhanced() {
   const [view, setView] = useState<'all' | 'indexa' | 'bankinter' | 'rv' | 'rf'>('all')
   const [showHistorical, setShowHistorical] = useState(false)
 
-  const { metrics, loading, error, refetch } = usePerformanceMetrics()
+  // Obtener precios en vivo
+  const { positions, loading: pricesLoading, error: pricesError, lastUpdate, refetch: refetchPrices } = useLivePrices()
+
+  // Obtener métricas históricas
+  const { metrics, loading: metricsLoading, error: metricsError, refetch: refetchMetrics } = usePerformanceMetrics()
   const { saveSnapshot, saving } = useSaveSnapshot()
 
-  const totalStats = getTotalStats()
-  const indexaStats = getStatsByBroker('Indexa')
-  const bankinterStats = getStatsByBroker('Bankinter')
-  const rvStats = getStatsByCategory('RV')
-  const rfStats = getStatsByCategory('RF')
-  const topGainers = getTopGainers(5)
-  const topLosers = getTopLosers(5)
+  // Calcular estadísticas con precios en vivo
+  const totalStats = calculateLiveStats(positions)
+  const indexaStats = calculateLiveStatsByBroker(positions, 'Indexa')
+  const bankinterStats = calculateLiveStatsByBroker(positions, 'Bankinter')
+  const rvStats = calculateLiveStatsByCategory(positions, 'RV')
+  const rfStats = calculateLiveStatsByCategory(positions, 'RF')
+
+  // Top gainers y losers con precios en vivo
+  const topGainers = [...positions]
+    .sort((a, b) => (b.livePnLPct || b.pnlPct) - (a.livePnLPct || a.pnlPct))
+    .slice(0, 5)
+  const topLosers = [...positions]
+    .sort((a, b) => (a.livePnLPct || a.pnlPct) - (b.livePnLPct || b.pnlPct))
+    .slice(0, 5)
+
+  const loading = pricesLoading || metricsLoading
 
   const formatEUR = (value: string | number) => {
     const num = typeof value === 'string' ? parseFloat(value) : value
@@ -51,13 +64,17 @@ export default function PerformanceTrackerEnhanced() {
     return 'bg-gray-50 border-gray-200'
   }
 
-  const filteredPositions = ALL_TRACKED_POSITIONS.filter(p => {
+  const filteredPositions = positions.filter(p => {
     if (view === 'indexa') return p.broker === 'Indexa'
     if (view === 'bankinter') return p.broker === 'Bankinter'
     if (view === 'rv') return p.categoria === 'RV'
     if (view === 'rf') return p.categoria === 'RF'
     return true
   })
+
+  const handleRefreshPrices = async () => {
+    await refetchPrices()
+  }
 
   const handleSaveSnapshot = async () => {
     try {
@@ -87,17 +104,17 @@ export default function PerformanceTrackerEnhanced() {
         criptoValue: 0,
         criptoPnL: 0,
         liquidezValue: 0,
-        positions: ALL_TRACKED_POSITIONS.map(p => ({
+        positions: positions.map(p => ({
           id: p.id,
           ticker: p.ticker,
-          currentPrice: p.currentPrice,
-          currentValue: p.currentValue,
+          currentPrice: p.livePrice || p.currentPrice,
+          currentValue: p.liveValue || p.currentValue,
           shares: p.shares
         }))
       }
 
       await saveSnapshot(snapshot)
-      await refetch()
+      await refetchMetrics()
       alert('✅ Snapshot guardado correctamente')
     } catch (err) {
       alert('❌ Error guardando snapshot')
@@ -176,16 +193,39 @@ export default function PerformanceTrackerEnhanced() {
         </div>
       </div>
 
-      {/* Botón para guardar snapshot */}
-      <div className="flex justify-end">
-        <button
-          onClick={handleSaveSnapshot}
-          disabled={saving}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-4 h-4 ${saving ? 'animate-spin' : ''}`} />
-          {saving ? 'Guardando...' : 'Guardar Snapshot Hoy'}
-        </button>
+      {/* Botones de acción y estado */}
+      <div className="flex justify-between items-center">
+        <div className="flex items-center gap-2 text-sm text-gray-600">
+          <Clock className="w-4 h-4" />
+          {lastUpdate ? (
+            <span>
+              Precios actualizados: {lastUpdate.toLocaleTimeString('es-ES')}
+            </span>
+          ) : (
+            <span>Cargando precios...</span>
+          )}
+          {pricesError && (
+            <span className="text-red-600 ml-2">⚠️ Error al cargar precios</span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={handleRefreshPrices}
+            disabled={pricesLoading}
+            className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${pricesLoading ? 'animate-spin' : ''}`} />
+            {pricesLoading ? 'Actualizando...' : 'Actualizar Precios'}
+          </button>
+          <button
+            onClick={handleSaveSnapshot}
+            disabled={saving || pricesLoading}
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+          >
+            <Calendar className={`w-4 h-4 ${saving ? 'animate-spin' : ''}`} />
+            {saving ? 'Guardando...' : 'Guardar Snapshot Hoy'}
+          </button>
+        </div>
       </div>
 
       {/* Mejor y Peor Día */}
@@ -349,48 +389,56 @@ export default function PerformanceTrackerEnhanced() {
         <div className="bg-white rounded-lg shadow p-6">
           <h3 className="text-lg font-semibold mb-4">🚀 Top Ganadores</h3>
           <div className="space-y-3">
-            {topGainers.map((position) => (
-              <div key={position.id} className="border-b pb-2">
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="text-sm font-medium truncate">{position.ticker}</div>
-                    <div className="text-xs text-gray-500">{position.broker}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className={`text-sm font-bold ${getColorClass(position.pnlPct)}`}>
-                      {formatPercent(position.pnlPct)}
+            {topGainers.map((position) => {
+              const pnl = position.livePnL !== undefined ? position.livePnL : position.pnl
+              const pnlPct = position.livePnLPct !== undefined ? position.livePnLPct : position.pnlPct
+              return (
+                <div key={position.id} className="border-b pb-2">
+                  <div className="flex justify-between items-start">
+                    <div className="flex-1">
+                      <div className="text-sm font-medium truncate">{position.ticker}</div>
+                      <div className="text-xs text-gray-500">{position.broker}</div>
                     </div>
-                    <div className={`text-xs ${getColorClass(position.pnl)}`}>
-                      {formatEUR(position.pnl)}
+                    <div className="text-right">
+                      <div className={`text-sm font-bold ${getColorClass(pnlPct)}`}>
+                        {formatPercent(pnlPct)}
+                      </div>
+                      <div className={`text-xs ${getColorClass(pnl)}`}>
+                        {formatEUR(pnl)}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
 
         <div className="bg-white rounded-lg shadow p-6">
           <h3 className="text-lg font-semibold mb-4">📉 Top Perdedores</h3>
           <div className="space-y-3">
-            {topLosers.slice().reverse().map((position) => (
-              <div key={position.id} className="border-b pb-2">
-                <div className="flex justify-between items-start">
-                  <div className="flex-1">
-                    <div className="text-sm font-medium truncate">{position.ticker}</div>
-                    <div className="text-xs text-gray-500">{position.broker}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className={`text-sm font-bold ${getColorClass(position.pnlPct)}`}>
-                      {formatPercent(position.pnlPct)}
+            {topLosers.slice().reverse().map((position) => {
+              const pnl = position.livePnL !== undefined ? position.livePnL : position.pnl
+              const pnlPct = position.livePnLPct !== undefined ? position.livePnLPct : position.pnlPct
+              return (
+                <div key={position.id} className="border-b pb-2">
+                  <div className="flex justify-between items-start">
+                    <div className="flex-1">
+                      <div className="text-sm font-medium truncate">{position.ticker}</div>
+                      <div className="text-xs text-gray-500">{position.broker}</div>
                     </div>
-                    <div className={`text-xs ${getColorClass(position.pnl)}`}>
-                      {formatEUR(position.pnl)}
+                    <div className="text-right">
+                      <div className={`text-sm font-bold ${getColorClass(pnlPct)}`}>
+                        {formatPercent(pnlPct)}
+                      </div>
+                      <div className={`text-xs ${getColorClass(pnl)}`}>
+                        {formatEUR(pnl)}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       </div>
@@ -439,40 +487,55 @@ export default function PerformanceTrackerEnhanced() {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {filteredPositions.map((position) => (
-                <tr key={position.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                    {position.ticker}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
-                    {position.nombre}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {position.broker}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
-                    {position.shares.toFixed(2)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-500">
-                    {formatEUR(position.avgCost)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-medium text-gray-900">
-                    {formatEUR(position.currentPrice)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
-                    {formatEUR(position.totalCost)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-medium text-gray-900">
-                    {formatEUR(position.currentValue)}
-                  </td>
-                  <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${getColorClass(position.pnl)}`}>
-                    {formatEUR(position.pnl)}
-                  </td>
-                  <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${getColorClass(position.pnlPct)}`}>
-                    {formatPercent(position.pnlPct)}
-                  </td>
-                </tr>
-              ))}
+              {filteredPositions.map((position) => {
+                const currentPrice = position.livePrice || position.currentPrice
+                const currentValue = position.liveValue || position.currentValue
+                const pnl = position.livePnL !== undefined ? position.livePnL : position.pnl
+                const pnlPct = position.livePnLPct !== undefined ? position.livePnLPct : position.pnlPct
+                const priceChange = position.priceChangePct || 0
+
+                return (
+                  <tr key={position.id} className="hover:bg-gray-50">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                      {position.ticker}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
+                      {position.nombre}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      {position.broker}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
+                      {position.shares.toFixed(2)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-500">
+                      {formatEUR(position.avgCost)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
+                      <div className="font-medium text-gray-900">
+                        {formatEUR(currentPrice)}
+                      </div>
+                      {priceChange !== 0 && (
+                        <div className={`text-xs ${getColorClass(priceChange)}`}>
+                          {formatPercent(priceChange)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right text-gray-900">
+                      {formatEUR(position.totalCost)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-medium text-gray-900">
+                      {formatEUR(currentValue)}
+                    </td>
+                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${getColorClass(pnl)}`}>
+                      {formatEUR(pnl)}
+                    </td>
+                    <td className={`px-6 py-4 whitespace-nowrap text-sm text-right font-bold ${getColorClass(pnlPct)}`}>
+                      {formatPercent(pnlPct)}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
