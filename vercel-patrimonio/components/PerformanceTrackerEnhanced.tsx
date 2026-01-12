@@ -2,17 +2,28 @@
 
 import { useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { TrendingUp, TrendingDown, Calendar, RefreshCw, BarChart2, Clock } from 'lucide-react'
+import { TrendingUp, TrendingDown, Calendar, RefreshCw, BarChart2, Clock, Wifi, WifiOff, Zap } from 'lucide-react'
 import { useLivePrices, calculateLiveStats, calculateLiveStatsByBroker, calculateLiveStatsByCategory } from '@/lib/useLivePrices'
 import { usePerformanceMetrics, useSaveSnapshot } from '@/lib/usePerformanceMetrics'
 import HistoricalCharts from './HistoricalCharts'
+
+// Auto-refresh cada 5 minutos (300000 ms)
+const AUTO_REFRESH_INTERVAL = 300000
 
 export default function PerformanceTrackerEnhanced() {
   const [view, setView] = useState<'all' | 'indexa' | 'bankinter' | 'rv' | 'rf'>('all')
   const [showHistorical, setShowHistorical] = useState(false)
 
-  // Obtener precios en vivo
-  const { positions, loading: pricesLoading, error: pricesError, lastUpdate, refetch: refetchPrices } = useLivePrices()
+  // Obtener precios en vivo con auto-refresh
+  const {
+    positions,
+    loading: pricesLoading,
+    error: pricesError,
+    lastUpdate,
+    serverStatus,
+    eurUsdRate,
+    refetch: refetchPrices
+  } = useLivePrices(AUTO_REFRESH_INTERVAL)
 
   // Obtener métricas históricas
   const { metrics, loading: metricsLoading, error: metricsError, refetch: refetchMetrics } = usePerformanceMetrics()
@@ -193,39 +204,102 @@ export default function PerformanceTrackerEnhanced() {
         </div>
       </div>
 
-      {/* Botones de acción y estado */}
-      <div className="flex justify-between items-center">
-        <div className="flex items-center gap-2 text-sm text-gray-600">
-          <Clock className="w-4 h-4" />
-          {lastUpdate ? (
-            <span>
-              Precios actualizados: {lastUpdate.toLocaleTimeString('es-ES')}
-            </span>
-          ) : (
-            <span>Cargando precios...</span>
-          )}
-          {pricesError && (
-            <span className="text-red-600 ml-2">⚠️ Error al cargar precios</span>
-          )}
+      {/* Estado del servidor y botones de acción */}
+      <div className="bg-white rounded-lg shadow p-4">
+        <div className="flex flex-wrap justify-between items-center gap-4">
+          {/* Estado del servidor OpenBB */}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              {serverStatus === 'connected' ? (
+                <>
+                  <Zap className="w-5 h-5 text-green-500" />
+                  <span className="text-sm font-medium text-green-700">OpenBB Conectado</span>
+                </>
+              ) : serverStatus === 'checking' ? (
+                <>
+                  <RefreshCw className="w-5 h-5 text-yellow-500 animate-spin" />
+                  <span className="text-sm font-medium text-yellow-700">Conectando...</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="w-5 h-5 text-orange-500" />
+                  <span className="text-sm font-medium text-orange-700">Modo Offline</span>
+                </>
+              )}
+            </div>
+
+            <div className="h-6 w-px bg-gray-300" />
+
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <Clock className="w-4 h-4" />
+              {lastUpdate ? (
+                <span>
+                  Actualizado: {lastUpdate.toLocaleTimeString('es-ES')}
+                </span>
+              ) : (
+                <span>Cargando...</span>
+              )}
+            </div>
+
+            {totalStats.liveCount > 0 && (
+              <>
+                <div className="h-6 w-px bg-gray-300" />
+                <div className="flex items-center gap-1 text-sm">
+                  <Wifi className="w-4 h-4 text-green-500" />
+                  <span className="text-green-700 font-medium">
+                    {totalStats.liveCount}/{totalStats.positionsCount} en vivo
+                  </span>
+                </div>
+              </>
+            )}
+
+            {eurUsdRate && (
+              <>
+                <div className="h-6 w-px bg-gray-300" />
+                <span className="text-xs text-gray-500">
+                  EUR/USD: {(1/eurUsdRate).toFixed(4)}
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Botones de acción */}
+          <div className="flex gap-2">
+            <button
+              onClick={handleRefreshPrices}
+              disabled={pricesLoading}
+              className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
+            >
+              <RefreshCw className={`w-4 h-4 ${pricesLoading ? 'animate-spin' : ''}`} />
+              {pricesLoading ? 'Actualizando...' : 'Actualizar'}
+            </button>
+            <button
+              onClick={handleSaveSnapshot}
+              disabled={saving || pricesLoading}
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            >
+              <Calendar className={`w-4 h-4 ${saving ? 'animate-spin' : ''}`} />
+              {saving ? 'Guardando...' : 'Guardar Snapshot'}
+            </button>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={handleRefreshPrices}
-            disabled={pricesLoading}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${pricesLoading ? 'animate-spin' : ''}`} />
-            {pricesLoading ? 'Actualizando...' : 'Actualizar Precios'}
-          </button>
-          <button
-            onClick={handleSaveSnapshot}
-            disabled={saving || pricesLoading}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-          >
-            <Calendar className={`w-4 h-4 ${saving ? 'animate-spin' : ''}`} />
-            {saving ? 'Guardando...' : 'Guardar Snapshot Hoy'}
-          </button>
-        </div>
+
+        {/* Error message */}
+        {pricesError && (
+          <div className="mt-3 p-2 bg-red-50 border border-red-200 rounded text-sm text-red-700">
+            ⚠️ {pricesError}
+          </div>
+        )}
+
+        {/* Instrucciones si está offline */}
+        {serverStatus === 'disconnected' && (
+          <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded text-sm">
+            <p className="text-yellow-800 font-medium mb-1">Servidor de precios no disponible</p>
+            <p className="text-yellow-700 text-xs">
+              Para precios en vivo, inicia el servidor: <code className="bg-yellow-100 px-1 rounded">cd mi_patrimonio && python price_server.py</code>
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Mejor y Peor Día */}
