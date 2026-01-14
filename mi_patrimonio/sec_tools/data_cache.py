@@ -5,6 +5,7 @@ Implements intelligent caching with TTL and data versioning
 """
 
 import json
+import logging
 import sqlite3
 import hashlib
 from datetime import datetime, timedelta
@@ -13,6 +14,8 @@ from pathlib import Path
 import pickle
 import asyncio
 from functools import wraps
+
+logger = logging.getLogger(__name__)
 
 
 class FinancialDataCache:
@@ -114,8 +117,8 @@ class FinancialDataCache:
                         data = pickle.load(f)
                     conn.close()
                     return data
-                except Exception as e:
-                    print(f"Cache read error: {e}")
+                except (pickle.UnpicklingError, EOFError, OSError) as e:
+                    logger.warning("Cache read error for %s: %s", cache_key, e)
         
         conn.close()
         return None
@@ -153,9 +156,9 @@ class FinancialDataCache:
             conn.commit()
             conn.close()
             
-        except Exception as e:
-            print(f"Cache write error: {e}")
-    
+        except (OSError, sqlite3.Error) as e:
+            logger.warning("Cache write error for %s/%s: %s", data_type, ticker, e)
+
     async def invalidate(self, ticker: Optional[str] = None, 
                         data_type: Optional[str] = None):
         """Invalidate cache entries"""

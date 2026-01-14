@@ -15,6 +15,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import autogen
 from autogen.cache import Cache
 
+# Early logger for startup
+_startup_logger = logging.getLogger(__name__)
+
 # Cargar API keys antes de importar FinRobot
 def _load_api_keys():
     config_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config_api_keys")
@@ -23,9 +26,11 @@ def _load_api_keys():
             keys = json.load(f)
         for key, value in keys.items():
             os.environ[key] = value
-        print(f"✅ API keys cargadas: {list(keys.keys())}")
-    except Exception as e:
-        print(f"⚠️ No se pudieron cargar API keys: {e}")
+        _startup_logger.info("API keys loaded: %s", list(keys.keys()))
+    except FileNotFoundError:
+        _startup_logger.debug("API keys file not found, using environment variables")
+    except (json.JSONDecodeError, PermissionError) as e:
+        _startup_logger.warning("Could not load API keys: %s", e)
 
 _load_api_keys()
 
