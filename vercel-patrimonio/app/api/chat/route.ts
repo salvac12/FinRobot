@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import OpenAI from 'openai'
+import { ChatRequestSchema, validateRequest } from '@/lib/validation'
 
 // Lazy initialization para evitar errores durante el build
 let openai: OpenAI | null = null
@@ -187,10 +188,21 @@ ESTRATEGIA FAMILIAR:
 
 export async function POST(request: Request) {
   try {
-    const { message, history, portfolioId } = await request.json()
+    const body = await request.json()
 
-    // Obtener contexto específico del portfolio
-    const portfolioContext = PORTFOLIO_CONTEXTS[portfolioId as keyof typeof PORTFOLIO_CONTEXTS] || PORTFOLIO_CONTEXTS.salva
+    // Validate request
+    const validation = validateRequest(ChatRequestSchema, body)
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: validation.error },
+        { status: 400 }
+      )
+    }
+
+    const { message, history, portfolioId } = validation.data
+
+    // Get portfolio-specific context
+    const portfolioContext = PORTFOLIO_CONTEXTS[portfolioId]
 
     const systemContext = `Eres FinRobot, un asesor financiero personal especializado para la familia Carrillo-Bardo.
 
@@ -236,10 +248,11 @@ Responde de forma clara y accionable.`
 
     return NextResponse.json({ response })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in chat API:', error)
+    const message = error instanceof Error ? error.message : 'Unknown error'
     return NextResponse.json(
-      { error: 'Error procesando la consulta', details: error.message },
+      { error: 'Error processing query', details: message },
       { status: 500 }
     )
   }

@@ -285,7 +285,7 @@ class XBRLParser:
                 try:
                     date = datetime.fromisoformat(date_str)
                     sorted_values.append((date, v['value']))
-                except:
+                except ValueError:
                     pass
         
         if sorted_values:

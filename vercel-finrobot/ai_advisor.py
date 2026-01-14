@@ -119,8 +119,8 @@ La suma de porcentajes debe ser 1.0 (100%).
                 response = response.split("```")[1].split("```")[0]
             
             return json.loads(response)
-        except:
-            # Fallback: usar perfil predefinido
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
+            # Fallback: usar perfil predefinido (parsing failed: {e})
             perfil_riesgo = PERFILES_RIESGO.get(perfil.get('tolerancia_riesgo', 'moderado'))
             return {
                 'distribucion': perfil_riesgo['distribucion'],

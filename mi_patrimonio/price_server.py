@@ -15,7 +15,49 @@ import json
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, field_validator
 import uvicorn
+import re
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# INPUT VALIDATION
+# ═══════════════════════════════════════════════════════════════════════════════
+
+MAX_TICKERS_PER_REQUEST = 50
+TICKER_PATTERN = re.compile(r'^[A-Z0-9._=-]{1,20}$')
+
+
+def validate_ticker(ticker: str) -> str:
+    """Validate a single ticker symbol."""
+    ticker = ticker.strip().upper()
+    if not ticker:
+        raise ValueError("Ticker cannot be empty")
+    if len(ticker) > 20:
+        raise ValueError(f"Ticker too long: {ticker}")
+    if not TICKER_PATTERN.match(ticker):
+        raise ValueError(f"Invalid ticker format: {ticker}")
+    return ticker
+
+
+def validate_ticker_list(tickers_str: str) -> list[str]:
+    """Parse and validate a comma-separated ticker list."""
+    if not tickers_str or not tickers_str.strip():
+        raise ValueError("No tickers specified")
+
+    ticker_list = [t.strip().upper() for t in tickers_str.split(",") if t.strip()]
+
+    if not ticker_list:
+        raise ValueError("No valid tickers found")
+
+    if len(ticker_list) > MAX_TICKERS_PER_REQUEST:
+        raise ValueError(f"Too many tickers ({len(ticker_list)}). Max: {MAX_TICKERS_PER_REQUEST}")
+
+    validated = []
+    for ticker in ticker_list:
+        validated.append(validate_ticker(ticker))
+
+    return validated
 
 # Configurar logging
 logging.basicConfig(
@@ -266,8 +308,8 @@ class OpenBBPriceProvider:
             quote = self.get_quote('EURUSD=X')
             if quote and quote.get('price'):
                 self.eur_usd_rate = 1 / quote['price']
-        except:
-            pass
+        except Exception as e:
+            logger.warning(f"Error fetching EUR/USD rate: {e}")
         return self.eur_usd_rate
 
     def clear_cache(self):
@@ -312,19 +354,19 @@ async def root():
 
 @app.get("/api/prices")
 async def get_prices(
-    tickers: str = Query(..., description="Tickers separados por coma (ej: VUSA,VUAA,BTC)")
+    tickers: str = Query(..., description="Comma-separated tickers (e.g., VUSA,VUAA,BTC)")
 ):
     """
-    Obtiene precios en vivo para los tickers especificados.
+    Get live prices for the specified tickers.
 
-    Ejemplo: /api/prices?tickers=VUSA,VUAA,BTC,ETH
+    Example: /api/prices?tickers=VUSA,VUAA,BTC,ETH
     """
-    ticker_list = [t.strip().upper() for t in tickers.split(",") if t.strip()]
+    try:
+        ticker_list = validate_ticker_list(tickers)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
-    if not ticker_list:
-        raise HTTPException(status_code=400, detail="No se especificaron tickers")
-
-    logger.info(f"Solicitando precios para: {ticker_list}")
+    logger.info(f"Requesting prices for: {ticker_list}")
 
     quotes = price_provider.get_quotes_batch(ticker_list)
 
@@ -341,15 +383,19 @@ async def get_prices(
 @app.get("/api/price/{ticker}")
 async def get_single_price(ticker: str):
     """
-    Obtiene precio de un solo ticker.
+    Get price for a single ticker.
 
-    Ejemplo: /api/price/NVDA
+    Example: /api/price/NVDA
     """
-    ticker = ticker.strip().upper()
+    try:
+        ticker = validate_ticker(ticker)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     quote = price_provider.get_quote(ticker)
 
     if not quote:
-        raise HTTPException(status_code=404, detail=f"No se pudo obtener precio para {ticker}")
+        raise HTTPException(status_code=404, detail=f"Could not get price for {ticker}")
 
     return quote
 

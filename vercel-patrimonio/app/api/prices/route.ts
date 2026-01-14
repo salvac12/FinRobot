@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
+import { TickerListSchema, ManualPriceUpdateSchema, validateRequest } from '@/lib/validation'
 
-// Interfaces para respuestas de APIs
+// Interfaces for API responses
 interface YahooFinanceQuote {
   symbol: string
   regularMarketPrice: number
@@ -15,18 +16,21 @@ interface CoinGeckoPrice {
   }
 }
 
-// GET - Obtener precios actuales de todos los activos
+// GET - Get current prices for all assets
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
-    const tickers = searchParams.get('tickers')?.split(',') || []
+    const tickersParam = searchParams.get('tickers') ?? ''
 
-    if (tickers.length === 0) {
+    // Validate tickers
+    const validation = validateRequest(TickerListSchema, tickersParam)
+    if (!validation.success) {
       return NextResponse.json(
-        { error: 'No se especificaron tickers' },
+        { error: validation.error },
         { status: 400 }
       )
     }
+    const tickers = validation.data
 
     const prices: Record<string, any> = {}
 
@@ -59,10 +63,11 @@ export async function GET(request: Request) {
       timestamp: new Date().toISOString()
     })
 
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error fetching prices:', error)
+    const message = error instanceof Error ? error.message : 'Unknown error'
     return NextResponse.json(
-      { error: 'Error obteniendo precios', details: error.message },
+      { error: 'Error fetching prices', details: message },
       { status: 500 }
     )
   }
@@ -209,19 +214,22 @@ function formatTickerForYahoo(ticker: string): string {
   return mapping[ticker] || ticker
 }
 
-// POST - Endpoint para actualizar precios manualmente
+// POST - Endpoint to update prices manually
 export async function POST(request: Request) {
   try {
-    const { ticker, price } = await request.json()
+    const body = await request.json()
 
-    if (!ticker || price === undefined) {
+    const validation = validateRequest(ManualPriceUpdateSchema, body)
+    if (!validation.success) {
       return NextResponse.json(
-        { error: 'Ticker y precio requeridos' },
+        { error: validation.error },
         { status: 400 }
       )
     }
 
-    // Aquí podrías guardar el precio en KV si quieres mantener histórico
+    const { ticker, price } = validation.data
+
+    // Could save price to KV for historical tracking
     return NextResponse.json({
       success: true,
       ticker,
@@ -229,9 +237,10 @@ export async function POST(request: Request) {
       timestamp: new Date().toISOString()
     })
 
-  } catch (error: any) {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error'
     return NextResponse.json(
-      { error: 'Error actualizando precio', details: error.message },
+      { error: 'Error updating price', details: message },
       { status: 500 }
     )
   }
