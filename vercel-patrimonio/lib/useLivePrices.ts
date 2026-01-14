@@ -3,8 +3,11 @@
 import { useState, useEffect, useCallback } from 'react'
 import { ALL_TRACKED_POSITIONS, TrackedPosition } from './portfolioTracking'
 
-// URL del servidor de precios OpenBB (Python)
+// URL del servidor de precios OpenBB (Python) - solo para desarrollo local
 const PRICE_SERVER_URL = process.env.NEXT_PUBLIC_PRICE_SERVER_URL || 'http://localhost:8000'
+
+// Detectar si estamos en Vercel (producción) o en desarrollo local
+const IS_VERCEL = typeof window !== 'undefined' && !window.location.hostname.includes('localhost')
 
 export type LivePosition = TrackedPosition & {
   livePrice?: number
@@ -88,28 +91,41 @@ export function useLivePrices(autoRefreshInterval?: number) {
       let prices: Record<string, any> = {}
       let source = 'static'
 
-      // Intentar primero con el servidor OpenBB
-      const serverAvailable = await checkServerStatus()
-
-      if (serverAvailable) {
-        try {
-          prices = await fetchFromOpenBB(tickers)
-          source = 'openbb'
-          console.log('Precios obtenidos de OpenBB:', Object.keys(prices).length)
-        } catch (e) {
-          console.warn('OpenBB falló, intentando API local:', e)
-          setServerStatus('disconnected')
-        }
-      }
-
-      // Si OpenBB falló, intentar con API local
-      if (Object.keys(prices).length === 0) {
+      // En Vercel, usar directamente la API de Next.js (no hay servidor local)
+      if (IS_VERCEL) {
         try {
           prices = await fetchFromLocalAPI(tickers)
           source = 'yahoo'
-          console.log('Precios obtenidos de API local:', Object.keys(prices).length)
+          setServerStatus('connected')
+          console.log('Precios obtenidos de API Vercel:', Object.keys(prices).length)
         } catch (e) {
-          console.warn('API local también falló:', e)
+          console.warn('API Vercel falló:', e)
+          setServerStatus('disconnected')
+        }
+      } else {
+        // En desarrollo local, intentar primero con el servidor OpenBB
+        const serverAvailable = await checkServerStatus()
+
+        if (serverAvailable) {
+          try {
+            prices = await fetchFromOpenBB(tickers)
+            source = 'openbb'
+            console.log('Precios obtenidos de OpenBB:', Object.keys(prices).length)
+          } catch (e) {
+            console.warn('OpenBB falló, intentando API local:', e)
+            setServerStatus('disconnected')
+          }
+        }
+
+        // Si OpenBB falló, intentar con API local
+        if (Object.keys(prices).length === 0) {
+          try {
+            prices = await fetchFromLocalAPI(tickers)
+            source = 'yahoo'
+            console.log('Precios obtenidos de API local:', Object.keys(prices).length)
+          } catch (e) {
+            console.warn('API local también falló:', e)
+          }
         }
       }
 

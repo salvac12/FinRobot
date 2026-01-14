@@ -18,7 +18,48 @@ export function usePerformanceMetrics() {
       setLoading(true)
       setError(null)
 
-      // Obtener snapshots históricos (últimos 365 días)
+      // Primero intentar obtener métricas calculadas con Yahoo Finance
+      try {
+        const historicalResponse = await fetch('/api/historical-metrics')
+        if (historicalResponse.ok) {
+          const historicalData = await historicalResponse.json()
+          if (historicalData.success && historicalData.metrics) {
+            // Obtener datos actuales para complementar
+            const currentStats = getTotalStats()
+            const currentValue = parseFloat(currentStats.totalValue)
+            const totalCost = parseFloat(currentStats.totalCost)
+
+            // Recalcular con valor actual real
+            const ytdReturn = currentValue - historicalData.metrics.ytdStartValue
+            const ytdReturnPct = historicalData.metrics.ytdStartValue > 0
+              ? (ytdReturn / historicalData.metrics.ytdStartValue) * 100
+              : 0
+
+            const dailyReturn = currentValue - historicalData.metrics.yesterdayValue
+            const dailyReturnPct = historicalData.metrics.yesterdayValue > 0
+              ? (dailyReturn / historicalData.metrics.yesterdayValue) * 100
+              : 0
+
+            setMetrics({
+              totalReturn: currentValue - totalCost,
+              totalReturnPct: ((currentValue - totalCost) / totalCost) * 100,
+              ytdReturn,
+              ytdReturnPct,
+              ytdStartValue: historicalData.metrics.ytdStartValue,
+              dailyReturn,
+              dailyReturnPct,
+              yesterdayValue: historicalData.metrics.yesterdayValue,
+              bestDay: null,
+              worstDay: null
+            })
+            return
+          }
+        }
+      } catch (historicalError) {
+        console.warn('Historical metrics API failed, falling back to snapshots:', historicalError)
+      }
+
+      // Fallback: Obtener snapshots históricos
       const response = await fetch('/api/snapshot?days=365')
 
       if (!response.ok) {
@@ -39,7 +80,6 @@ export function usePerformanceMetrics() {
         totalCost: parseFloat(currentStats.totalCost),
         totalPnL: parseFloat(currentStats.totalPnL),
         totalPnLPct: parseFloat(currentStats.totalPnLPct),
-        // Los demás valores se calcularían del tracking real
         rvValue: 0,
         rvCost: 0,
         rvPnL: 0,
