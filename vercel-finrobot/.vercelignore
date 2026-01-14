@@ -1,8 +1,0 @@
-.env
-.env.local
-OAI_CONFIG_LIST
-config_api_keys
-__pycache__
-*.pyc
-.git
-.vercel
