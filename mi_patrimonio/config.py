@@ -1,149 +1,162 @@
 """
-Configuración central del Sistema de Gestión Patrimonial
+Central Configuration for the Portfolio Management System.
+
+This module provides configuration for risk profiles, asset categories,
+and recommended ETFs for the family portfolio tracking system.
 """
 import os
 import json
+from typing import Dict, Any, Optional
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# RUTAS
+# PATHS
 # ═══════════════════════════════════════════════════════════════════════════════
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, 'data')
 REPORTS_DIR = os.path.join(BASE_DIR, 'reports')
 FINROBOT_DIR = os.path.dirname(BASE_DIR)  # ~/Desktop/FinRobot
 
-# Crear directorios si no existen
+# Create directories if they don't exist
 os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(REPORTS_DIR, exist_ok=True)
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # API KEYS
 # ═══════════════════════════════════════════════════════════════════════════════
-def get_openai_api_key():
-    """Obtiene la API key de OpenAI desde el archivo de configuración"""
+def get_openai_api_key() -> Optional[str]:
+    """Get OpenAI API key from configuration file."""
     config_path = os.path.join(FINROBOT_DIR, "OAI_CONFIG_LIST")
     try:
         with open(config_path, 'r') as f:
             config = json.load(f)
         return config[0]['api_key']
-    except Exception as e:
-        print(f"⚠️ Error leyendo API key: {e}")
+    except (FileNotFoundError, json.JSONDecodeError, KeyError, IndexError) as e:
+        print(f"⚠️ Error reading API key: {e}")
         return None
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# PERFILES DE RIESGO PREDEFINIDOS
+# RISK PROFILES
 # ═══════════════════════════════════════════════════════════════════════════════
-PERFILES_RIESGO = {
-    'conservador': {
-        'nombre': 'Conservador',
-        'descripcion': 'Prioriza la preservación del capital con crecimiento moderado',
-        'distribucion': {
-            'renta_variable': 0.30,
-            'renta_fija': 0.50,
-            'oro': 0.10,
-            'cripto': 0.00,
-            'liquidez': 0.10,
+RISK_PROFILES: Dict[str, Dict[str, Any]] = {
+    'conservative': {
+        'name': 'Conservative',
+        'description': 'Prioritizes capital preservation with moderate growth',
+        'allocation': {
+            'equities': 0.30,
+            'fixed_income': 0.50,
+            'gold': 0.10,
+            'crypto': 0.00,
+            'cash': 0.10,
         },
-        'volatilidad_max': 10,
+        'max_volatility': 10,
     },
-    'moderado': {
-        'nombre': 'Moderado',
-        'descripcion': 'Balance entre crecimiento y protección',
-        'distribucion': {
-            'renta_variable': 0.50,
-            'renta_fija': 0.30,
-            'oro': 0.08,
-            'cripto': 0.02,
-            'liquidez': 0.10,
+    'moderate': {
+        'name': 'Moderate',
+        'description': 'Balance between growth and protection',
+        'allocation': {
+            'equities': 0.50,
+            'fixed_income': 0.30,
+            'gold': 0.08,
+            'crypto': 0.02,
+            'cash': 0.10,
         },
-        'volatilidad_max': 15,
+        'max_volatility': 15,
     },
-    'agresivo': {
-        'nombre': 'Agresivo',
-        'descripcion': 'Maximiza el crecimiento aceptando mayor volatilidad',
-        'distribucion': {
-            'renta_variable': 0.70,
-            'renta_fija': 0.15,
-            'oro': 0.05,
-            'cripto': 0.05,
-            'liquidez': 0.05,
+    'aggressive': {
+        'name': 'Aggressive',
+        'description': 'Maximizes growth accepting higher volatility',
+        'allocation': {
+            'equities': 0.70,
+            'fixed_income': 0.15,
+            'gold': 0.05,
+            'crypto': 0.05,
+            'cash': 0.05,
         },
-        'volatilidad_max': 25,
+        'max_volatility': 25,
     },
-    'muy_agresivo': {
-        'nombre': 'Muy Agresivo',
-        'descripcion': 'Máxima exposición a activos de alto crecimiento',
-        'distribucion': {
-            'renta_variable': 0.75,
-            'renta_fija': 0.05,
-            'oro': 0.05,
-            'cripto': 0.10,
-            'liquidez': 0.05,
+    'very_aggressive': {
+        'name': 'Very Aggressive',
+        'description': 'Maximum exposure to high-growth assets',
+        'allocation': {
+            'equities': 0.75,
+            'fixed_income': 0.05,
+            'gold': 0.05,
+            'crypto': 0.10,
+            'cash': 0.05,
         },
-        'volatilidad_max': 35,
+        'max_volatility': 35,
     },
 }
 
+# Legacy alias for backward compatibility
+PERFILES_RIESGO = RISK_PROFILES
+
 # ═══════════════════════════════════════════════════════════════════════════════
-# CATEGORÍAS DE ACTIVOS
+# ASSET CATEGORIES
 # ═══════════════════════════════════════════════════════════════════════════════
-CATEGORIAS_ACTIVOS = {
-    'renta_variable': {
-        'nombre': 'Renta Variable',
-        'color': '#3B82F6',  # Azul
+ASSET_CATEGORIES: Dict[str, Dict[str, Any]] = {
+    'equities': {
+        'name': 'Equities',
+        'color': '#3B82F6',  # Blue
         'emoji': '📈',
-        'tipos': ['ETF', 'Acción', 'Fondo RV', 'Fondo Indexado'],
+        'types': ['ETF', 'Stock', 'Equity Fund', 'Index Fund'],
     },
-    'renta_fija': {
-        'nombre': 'Renta Fija',
-        'color': '#10B981',  # Verde
+    'fixed_income': {
+        'name': 'Fixed Income',
+        'color': '#10B981',  # Green
         'emoji': '🏦',
-        'tipos': ['Fondo RF', 'Bono', 'Letra'],
+        'types': ['Bond Fund', 'Bond', 'T-Bill'],
     },
-    'oro': {
-        'nombre': 'Oro',
-        'color': '#F59E0B',  # Amarillo
+    'gold': {
+        'name': 'Gold',
+        'color': '#F59E0B',  # Yellow
         'emoji': '🥇',
-        'tipos': ['ETF Oro', 'Oro Físico'],
+        'types': ['Gold ETF', 'Physical Gold'],
     },
-    'cripto': {
-        'nombre': 'Criptomonedas',
-        'color': '#8B5CF6',  # Púrpura
+    'crypto': {
+        'name': 'Cryptocurrency',
+        'color': '#8B5CF6',  # Purple
         'emoji': '₿',
-        'tipos': ['Bitcoin', 'Ethereum', 'Altcoin'],
+        'types': ['Bitcoin', 'Ethereum', 'Altcoin'],
     },
-    'liquidez': {
-        'nombre': 'Liquidez',
-        'color': '#6B7280',  # Gris
+    'cash': {
+        'name': 'Cash',
+        'color': '#6B7280',  # Gray
         'emoji': '💵',
-        'tipos': ['Efectivo', 'Cuenta Corriente', 'Depósito'],
+        'types': ['Cash', 'Checking Account', 'Deposit'],
     },
 }
 
+# Legacy alias for backward compatibility
+CATEGORIAS_ACTIVOS = ASSET_CATEGORIES
+
 # ═══════════════════════════════════════════════════════════════════════════════
-# ETFs RECOMENDADOS POR CATEGORÍA
+# RECOMMENDED ETFs BY CATEGORY
 # ═══════════════════════════════════════════════════════════════════════════════
-ETFS_RECOMENDADOS = {
-    'renta_variable': [
-        {'ticker': 'IWDA.AS', 'nombre': 'iShares MSCI World', 'descripcion': 'RV Global Desarrollados', 'ter': 0.20},
-        {'ticker': 'EIMI.AS', 'nombre': 'iShares Core EM IMI', 'descripcion': 'RV Emergentes', 'ter': 0.18},
-        {'ticker': 'CSPX.AS', 'nombre': 'iShares Core S&P 500', 'descripcion': 'RV USA Large Cap', 'ter': 0.07},
-        {'ticker': 'QQQ', 'nombre': 'Invesco QQQ', 'descripcion': 'Nasdaq 100 Tech', 'ter': 0.20},
-        {'ticker': 'IWM', 'nombre': 'iShares Russell 2000', 'descripcion': 'USA Small Cap', 'ter': 0.19},
-        {'ticker': 'INDA', 'nombre': 'iShares MSCI India', 'descripcion': 'RV India', 'ter': 0.64},
+RECOMMENDED_ETFS: Dict[str, list] = {
+    'equities': [
+        {'ticker': 'IWDA.AS', 'name': 'iShares MSCI World', 'description': 'Global Developed Equities', 'ter': 0.20},
+        {'ticker': 'EIMI.AS', 'name': 'iShares Core EM IMI', 'description': 'Emerging Markets Equities', 'ter': 0.18},
+        {'ticker': 'CSPX.AS', 'name': 'iShares Core S&P 500', 'description': 'USA Large Cap', 'ter': 0.07},
+        {'ticker': 'QQQ', 'name': 'Invesco QQQ', 'description': 'Nasdaq 100 Tech', 'ter': 0.20},
+        {'ticker': 'IWM', 'name': 'iShares Russell 2000', 'description': 'USA Small Cap', 'ter': 0.19},
+        {'ticker': 'INDA', 'name': 'iShares MSCI India', 'description': 'India Equities', 'ter': 0.64},
     ],
-    'renta_fija': [
-        {'ticker': 'VGEA.DE', 'nombre': 'Vanguard EUR Gov Bond', 'descripcion': 'Bonos Gobierno Euro', 'ter': 0.07},
-        {'ticker': 'IEAC.AS', 'nombre': 'iShares Core EUR Corp', 'descripcion': 'Bonos Corporativos Euro', 'ter': 0.20},
-        {'ticker': 'AGGH.AS', 'nombre': 'iShares Global Aggregate', 'descripcion': 'RF Global', 'ter': 0.10},
+    'fixed_income': [
+        {'ticker': 'VGEA.DE', 'name': 'Vanguard EUR Gov Bond', 'description': 'Eurozone Government Bonds', 'ter': 0.07},
+        {'ticker': 'IEAC.AS', 'name': 'iShares Core EUR Corp', 'description': 'Euro Corporate Bonds', 'ter': 0.20},
+        {'ticker': 'AGGH.AS', 'name': 'iShares Global Aggregate', 'description': 'Global Fixed Income', 'ter': 0.10},
     ],
-    'oro': [
-        {'ticker': 'SGLD.AS', 'nombre': 'Invesco Physical Gold', 'descripcion': 'Oro Físico', 'ter': 0.12},
-        {'ticker': 'GLD', 'nombre': 'SPDR Gold Shares', 'descripcion': 'Oro Físico USA', 'ter': 0.40},
+    'gold': [
+        {'ticker': 'SGLD.AS', 'name': 'Invesco Physical Gold', 'description': 'Physical Gold', 'ter': 0.12},
+        {'ticker': 'GLD', 'name': 'SPDR Gold Shares', 'description': 'Physical Gold USA', 'ter': 0.40},
     ],
-    'cripto': [
-        {'ticker': 'BTC-USD', 'nombre': 'Bitcoin', 'descripcion': 'Criptomoneda Principal', 'ter': 0},
-        {'ticker': 'ETH-USD', 'nombre': 'Ethereum', 'descripcion': 'Smart Contracts', 'ter': 0},
+    'crypto': [
+        {'ticker': 'BTC-USD', 'name': 'Bitcoin', 'description': 'Primary Cryptocurrency', 'ter': 0},
+        {'ticker': 'ETH-USD', 'name': 'Ethereum', 'description': 'Smart Contracts Platform', 'ter': 0},
     ],
 }
+
+# Legacy alias for backward compatibility
+ETFS_RECOMENDADOS = RECOMMENDED_ETFS
 

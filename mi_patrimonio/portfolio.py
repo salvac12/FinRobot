@@ -1,6 +1,7 @@
 """
-Gestión de Portfolios y Análisis
-Define las estructuras de datos y lógica de análisis de carteras.
+Portfolio Management and Analysis.
+
+Defines data structures and analysis logic for investment portfolios.
 """
 import json
 import os
@@ -9,293 +10,334 @@ from datetime import datetime
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, field, asdict
 
-from config import DATA_DIR, CATEGORIAS_ACTIVOS, PERFILES_RIESGO
+from config import DATA_DIR, ASSET_CATEGORIES, RISK_PROFILES
 from data_provider import get_data_provider
 
 logger = logging.getLogger("Portfolio")
 
 
 @dataclass
-class PerfilInversor:
-    """Perfil del inversor"""
-    nombre: str
-    edad: int
-    horizonte_anos: int
-    tolerancia_riesgo: str  # conservador, moderado, agresivo, muy_agresivo
-    objetivo: str  # preservacion, crecimiento_moderado, crecimiento_agresivo
-    aportacion_mensual: float = 0
-    restricciones: List[str] = field(default_factory=list)  # ej: ["no_cripto", "no_vender_X"]
-    
-    def get_distribucion_objetivo(self) -> Dict[str, float]:
-        """Obtiene la distribución objetivo según el perfil de riesgo"""
-        perfil = PERFILES_RIESGO.get(self.tolerancia_riesgo, PERFILES_RIESGO['moderado'])
-        return perfil['distribucion']
-    
+class InvestorProfile:
+    """Investor profile with risk tolerance and investment objectives."""
+    name: str
+    age: int
+    investment_horizon_years: int
+    risk_tolerance: str  # conservative, moderate, aggressive, very_aggressive
+    objective: str  # preservation, moderate_growth, aggressive_growth
+    monthly_contribution: float = 0
+    restrictions: List[str] = field(default_factory=list)  # e.g., ["no_crypto", "no_sell_X"]
+
+    def get_target_allocation(self) -> Dict[str, float]:
+        """Get target allocation based on risk profile."""
+        profile = RISK_PROFILES.get(self.risk_tolerance, RISK_PROFILES['moderate'])
+        return profile['allocation']
+
     def to_dict(self) -> Dict:
         return asdict(self)
-    
+
     @classmethod
-    def from_dict(cls, data: Dict) -> 'PerfilInversor':
+    def from_dict(cls, data: Dict) -> 'InvestorProfile':
         return cls(**data)
+
+# Legacy alias for backward compatibility
+PerfilInversor = InvestorProfile
 
 
 @dataclass
-class Posicion:
-    """Una posición en el portfolio"""
+class Position:
+    """A position in the portfolio."""
     id: str
-    nombre: str
+    name: str
     ticker: Optional[str]
-    tipo: str  # ETF, Acción, Fondo RV, Fondo RF, Fondo Mixto, Cripto, Efectivo
-    categoria: str  # renta_variable, renta_fija, oro, cripto, liquidez
-    valor_actual: float
-    coste: float
-    titulos: float = 0
-    moneda: str = 'EUR'
-    cuenta: str = ''
-    composicion: Optional[Dict[str, float]] = None  # Para fondos mixtos: {'rv': 0.25, 'rf': 0.75}
-    
+    asset_type: str  # ETF, Stock, Equity Fund, Bond Fund, Mixed Fund, Crypto, Cash
+    category: str  # equities, fixed_income, gold, crypto, cash
+    current_value: float
+    cost_basis: float
+    shares: float = 0
+    currency: str = 'EUR'
+    account: str = ''
+    composition: Optional[Dict[str, float]] = None  # For mixed funds: {'equities': 0.25, 'fixed_income': 0.75}
+
     @property
     def pnl(self) -> float:
-        """Ganancia/Pérdida en euros"""
-        return self.valor_actual - self.coste
-    
+        """Profit/Loss in euros."""
+        return self.current_value - self.cost_basis
+
     @property
     def pnl_pct(self) -> float:
-        """Ganancia/Pérdida en porcentaje"""
-        if self.coste == 0:
+        """Profit/Loss in percentage."""
+        if self.cost_basis == 0:
             return 0
-        return ((self.valor_actual / self.coste) - 1) * 100
-    
+        return ((self.current_value / self.cost_basis) - 1) * 100
+
     def to_dict(self) -> Dict:
         return {
             'id': self.id,
-            'nombre': self.nombre,
+            'name': self.name,
             'ticker': self.ticker,
-            'tipo': self.tipo,
-            'categoria': self.categoria,
-            'valor_actual': self.valor_actual,
-            'coste': self.coste,
-            'titulos': self.titulos,
-            'moneda': self.moneda,
-            'cuenta': self.cuenta,
-            'composicion': self.composicion,
+            'asset_type': self.asset_type,
+            'category': self.category,
+            'current_value': self.current_value,
+            'cost_basis': self.cost_basis,
+            'shares': self.shares,
+            'currency': self.currency,
+            'account': self.account,
+            'composition': self.composition,
         }
-    
+
     @classmethod
-    def from_dict(cls, data: Dict) -> 'Posicion':
+    def from_dict(cls, data: Dict) -> 'Position':
         return cls(**data)
+
+# Legacy alias for backward compatibility
+Posicion = Position
 
 
 class Portfolio:
     """
-    Representa un portfolio de inversión completo.
-    Incluye perfil del inversor, posiciones y métodos de análisis.
+    Represents a complete investment portfolio.
+    Includes investor profile, positions, and analysis methods.
     """
-    
-    def __init__(self, id: str, nombre: str, perfil: PerfilInversor):
+
+    def __init__(self, id: str, name: str, profile: InvestorProfile):
         self.id = id
-        self.nombre = nombre
-        self.perfil = perfil
-        self.posiciones: Dict[str, Posicion] = {}
+        self.name = name
+        self.profile = profile
+        self.positions: Dict[str, Position] = {}
         self.data_provider = get_data_provider()
-        self.ultima_actualizacion: Optional[datetime] = None
-    
-    def agregar_posicion(self, posicion: Posicion):
-        """Agrega una posición al portfolio"""
-        self.posiciones[posicion.id] = posicion
-        logger.info(f"✅ Agregada posición: {posicion.nombre} (€{posicion.valor_actual:,.0f})")
-    
-    def eliminar_posicion(self, posicion_id: str):
-        """Elimina una posición del portfolio"""
-        if posicion_id in self.posiciones:
-            del self.posiciones[posicion_id]
-            logger.info(f"🗑️ Eliminada posición: {posicion_id}")
-    
-    def actualizar_precios(self):
-        """Actualiza los precios de todas las posiciones con ticker usando OpenBB"""
-        logger.info(f"📊 Actualizando precios del portfolio {self.nombre}...")
-        
-        # Actualizar tipo de cambio
-        self.data_provider.obtener_tipo_cambio()
-        
-        for pos_id, pos in self.posiciones.items():
+        self.last_updated: Optional[datetime] = None
+
+    def add_position(self, position: Position):
+        """Add a position to the portfolio."""
+        self.positions[position.id] = position
+        logger.info(f"✅ Added position: {position.name} (€{position.current_value:,.0f})")
+
+    def remove_position(self, position_id: str):
+        """Remove a position from the portfolio."""
+        if position_id in self.positions:
+            del self.positions[position_id]
+            logger.info(f"🗑️ Removed position: {position_id}")
+
+    def update_prices(self):
+        """Update prices for all positions with tickers using OpenBB."""
+        logger.info(f"📊 Updating prices for portfolio {self.name}...")
+
+        # Update exchange rate
+        self.data_provider.get_exchange_rate()
+
+        for pos_id, pos in self.positions.items():
             if pos.ticker:
-                quote = self.data_provider.obtener_cotizacion(pos.ticker)
-                if quote and pos.titulos > 0:
-                    valor = quote.precio * pos.titulos
-                    # Convertir a EUR si es necesario
-                    if quote.moneda == 'USD':
-                        valor = self.data_provider.convertir_a_eur(valor)
-                    pos.valor_actual = valor
-                    logger.info(f"  {pos.nombre}: €{valor:,.0f}")
-        
-        self.ultima_actualizacion = datetime.now()
+                quote = self.data_provider.get_quote(pos.ticker)
+                if quote and pos.shares > 0:
+                    value = quote.price * pos.shares
+                    # Convert to EUR if necessary
+                    if quote.currency == 'USD':
+                        value = self.data_provider.convert_to_eur(value)
+                    pos.current_value = value
+                    logger.info(f"  {pos.name}: €{value:,.0f}")
+
+        self.last_updated = datetime.now()
+
+    # Legacy method aliases for backward compatibility
+    agregar_posicion = add_position
+    eliminar_posicion = remove_position
+    actualizar_precios = update_prices
     
+    @property
+    def total_value(self) -> float:
+        """Total portfolio value in EUR."""
+        return sum(p.current_value for p in self.positions.values())
+
+    @property
+    def total_cost(self) -> float:
+        """Total portfolio cost basis in EUR."""
+        return sum(p.cost_basis for p in self.positions.values())
+
+    @property
+    def total_pnl(self) -> float:
+        """Total profit/loss in EUR."""
+        return self.total_value - self.total_cost
+
+    @property
+    def total_pnl_pct(self) -> float:
+        """Total profit/loss in percentage."""
+        if self.total_cost == 0:
+            return 0
+        return ((self.total_value / self.total_cost) - 1) * 100
+
+    # Legacy property aliases for backward compatibility
     @property
     def valor_total(self) -> float:
-        """Valor total del portfolio en EUR"""
-        return sum(p.valor_actual for p in self.posiciones.values())
-    
+        return self.total_value
+
     @property
     def coste_total(self) -> float:
-        """Coste total del portfolio en EUR"""
-        return sum(p.coste for p in self.posiciones.values())
-    
+        return self.total_cost
+
     @property
     def pnl_total(self) -> float:
-        """Ganancia/Pérdida total en EUR"""
-        return self.valor_total - self.coste_total
-    
+        return self.total_pnl
+
     @property
     def pnl_total_pct(self) -> float:
-        """Ganancia/Pérdida total en porcentaje"""
-        if self.coste_total == 0:
-            return 0
-        return ((self.valor_total / self.coste_total) - 1) * 100
-    
-    def calcular_distribucion(self) -> Dict[str, Dict[str, float]]:
+        return self.total_pnl_pct
+
+    def calculate_distribution(self) -> Dict[str, Dict[str, float]]:
         """
-        Calcula la distribución actual por clase de activo.
-        Tiene en cuenta la composición de fondos mixtos.
-        
+        Calculate current distribution by asset class.
+        Accounts for composition of mixed funds.
+
         Returns:
             {
-                'renta_variable': {'valor': 100000, 'pct': 50.0},
-                'renta_fija': {'valor': 60000, 'pct': 30.0},
+                'equities': {'value': 100000, 'pct': 50.0},
+                'fixed_income': {'value': 60000, 'pct': 30.0},
                 ...
             }
         """
-        total = self.valor_total
+        total = self.total_value
         if total == 0:
-            return {cat: {'valor': 0, 'pct': 0} for cat in CATEGORIAS_ACTIVOS}
-        
-        distribucion = {cat: 0.0 for cat in CATEGORIAS_ACTIVOS}
-        
-        for pos in self.posiciones.values():
-            valor = pos.valor_actual
-            
-            # Si tiene composición (fondo mixto o indexado), dividir
-            if pos.composicion:
-                for cat, pct in pos.composicion.items():
-                    # Mapear 'rv' -> 'renta_variable', 'rf' -> 'renta_fija'
-                    cat_full = 'renta_variable' if cat == 'rv' else 'renta_fija' if cat == 'rf' else cat
-                    if cat_full in distribucion:
-                        distribucion[cat_full] += valor * pct
+            return {cat: {'value': 0, 'pct': 0} for cat in ASSET_CATEGORIES}
+
+        distribution = {cat: 0.0 for cat in ASSET_CATEGORIES}
+
+        for pos in self.positions.values():
+            value = pos.current_value
+
+            # If it has composition (mixed or index fund), split
+            if pos.composition:
+                for cat, pct in pos.composition.items():
+                    # Map legacy keys: 'rv' -> 'equities', 'rf' -> 'fixed_income'
+                    cat_full = 'equities' if cat == 'rv' else 'fixed_income' if cat == 'rf' else cat
+                    if cat_full in distribution:
+                        distribution[cat_full] += value * pct
             else:
-                # Asignar a la categoría directamente
-                if pos.categoria in distribucion:
-                    distribucion[pos.categoria] += valor
-        
-        # Calcular porcentajes
+                # Assign to category directly
+                if pos.category in distribution:
+                    distribution[pos.category] += value
+
+        # Calculate percentages
         return {
             cat: {
-                'valor': valor,
-                'pct': (valor / total * 100) if total > 0 else 0
+                'value': value,
+                'pct': (value / total * 100) if total > 0 else 0
             }
-            for cat, valor in distribucion.items()
+            for cat, value in distribution.items()
         }
-    
-    def calcular_desviaciones(self) -> Dict[str, Dict[str, float]]:
+
+    def calculate_deviations(self) -> Dict[str, Dict[str, float]]:
         """
-        Calcula las desviaciones respecto a la distribución objetivo.
-        
+        Calculate deviations from target allocation.
+
         Returns:
             {
-                'renta_variable': {'actual': 45.0, 'objetivo': 60.0, 'desviacion': -15.0},
+                'equities': {'actual': 45.0, 'target': 60.0, 'deviation': -15.0},
                 ...
             }
         """
-        distribucion_actual = self.calcular_distribucion()
-        distribucion_objetivo = self.perfil.get_distribucion_objetivo()
-        
-        desviaciones = {}
-        for categoria in CATEGORIAS_ACTIVOS:
-            actual = distribucion_actual.get(categoria, {}).get('pct', 0)
-            objetivo = distribucion_objetivo.get(categoria, 0) * 100
-            desviaciones[categoria] = {
+        current_distribution = self.calculate_distribution()
+        target_allocation = self.profile.get_target_allocation()
+
+        deviations = {}
+        for category in ASSET_CATEGORIES:
+            actual = current_distribution.get(category, {}).get('pct', 0)
+            target = target_allocation.get(category, 0) * 100
+            deviations[category] = {
                 'actual': actual,
-                'objetivo': objetivo,
-                'desviacion': actual - objetivo,
+                'target': target,
+                'deviation': actual - target,
             }
-        
-        return desviaciones
-    
-    def necesita_rebalanceo(self, umbral_pct: float = 5.0) -> bool:
-        """Verifica si alguna categoría está desviada más del umbral"""
-        desviaciones = self.calcular_desviaciones()
-        for cat, datos in desviaciones.items():
-            if abs(datos['desviacion']) > umbral_pct:
+
+        return deviations
+
+    def needs_rebalancing(self, threshold_pct: float = 5.0) -> bool:
+        """Check if any category is deviated more than the threshold."""
+        deviations = self.calculate_deviations()
+        for cat, data in deviations.items():
+            if abs(data['deviation']) > threshold_pct:
                 return True
         return False
+
+    # Legacy method aliases for backward compatibility
+    calcular_distribucion = calculate_distribution
+    calcular_desviaciones = calculate_deviations
+    necesita_rebalanceo = needs_rebalancing
     
-    def generar_resumen(self) -> Dict[str, Any]:
-        """Genera un resumen completo del portfolio"""
-        distribucion = self.calcular_distribucion()
-        desviaciones = self.calcular_desviaciones()
-        
+    def generate_summary(self) -> Dict[str, Any]:
+        """Generate a complete portfolio summary."""
+        distribution = self.calculate_distribution()
+        deviations = self.calculate_deviations()
+
         return {
             'id': self.id,
-            'nombre': self.nombre,
-            'fecha': datetime.now().isoformat(),
-            'valor_total': self.valor_total,
-            'coste_total': self.coste_total,
-            'pnl': self.pnl_total,
-            'pnl_pct': self.pnl_total_pct,
-            'num_posiciones': len(self.posiciones),
-            'distribucion': distribucion,
-            'desviaciones': desviaciones,
-            'necesita_rebalanceo': self.necesita_rebalanceo(),
-            'perfil': self.perfil.to_dict(),
-            'posiciones': {k: v.to_dict() for k, v in self.posiciones.items()},
+            'name': self.name,
+            'date': datetime.now().isoformat(),
+            'total_value': self.total_value,
+            'total_cost': self.total_cost,
+            'pnl': self.total_pnl,
+            'pnl_pct': self.total_pnl_pct,
+            'num_positions': len(self.positions),
+            'distribution': distribution,
+            'deviations': deviations,
+            'needs_rebalancing': self.needs_rebalancing(),
+            'profile': self.profile.to_dict(),
+            'positions': {k: v.to_dict() for k, v in self.positions.items()},
             'eur_usd': self.data_provider.eur_usd_rate,
-            'ultima_actualizacion': self.ultima_actualizacion.isoformat() if self.ultima_actualizacion else None,
+            'last_updated': self.last_updated.isoformat() if self.last_updated else None,
         }
-    
-    def guardar(self):
-        """Guarda el portfolio en un archivo JSON"""
+
+    def save(self):
+        """Save the portfolio to a JSON file."""
         filepath = os.path.join(DATA_DIR, f'portfolio_{self.id}.json')
         data = {
             'id': self.id,
-            'nombre': self.nombre,
-            'perfil': self.perfil.to_dict(),
-            'posiciones': {k: v.to_dict() for k, v in self.posiciones.items()},
+            'name': self.name,
+            'profile': self.profile.to_dict(),
+            'positions': {k: v.to_dict() for k, v in self.positions.items()},
         }
         with open(filepath, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
-        logger.info(f"💾 Portfolio guardado: {filepath}")
-    
+        logger.info(f"💾 Portfolio saved: {filepath}")
+
     @classmethod
-    def cargar(cls, portfolio_id: str) -> Optional['Portfolio']:
-        """Carga un portfolio desde archivo JSON"""
+    def load(cls, portfolio_id: str) -> Optional['Portfolio']:
+        """Load a portfolio from a JSON file."""
         filepath = os.path.join(DATA_DIR, f'portfolio_{portfolio_id}.json')
         if not os.path.exists(filepath):
             return None
-        
+
         try:
             with open(filepath, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-            
-            perfil = PerfilInversor.from_dict(data['perfil'])
-            portfolio = cls(data['id'], data['nombre'], perfil)
-            
-            for pos_data in data.get('posiciones', {}).values():
-                posicion = Posicion.from_dict(pos_data)
-                portfolio.agregar_posicion(posicion)
-            
-            logger.info(f"📂 Portfolio cargado: {portfolio.nombre}")
+
+            profile = InvestorProfile.from_dict(data['profile'])
+            portfolio = cls(data['id'], data['name'], profile)
+
+            for pos_data in data.get('positions', {}).values():
+                position = Position.from_dict(pos_data)
+                portfolio.add_position(position)
+
+            logger.info(f"📂 Portfolio loaded: {portfolio.name}")
             return portfolio
-            
-        except Exception as e:
-            logger.error(f"❌ Error cargando portfolio: {e}")
+
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
+            logger.error(f"❌ Error loading portfolio: {e}")
             return None
 
+    # Legacy method aliases for backward compatibility
+    generar_resumen = generate_summary
+    guardar = save
+    cargar = load
 
-def listar_portfolios() -> List[str]:
-    """Lista los IDs de portfolios guardados"""
+
+def list_portfolios() -> List[str]:
+    """List saved portfolio IDs."""
     portfolios = []
     for f in os.listdir(DATA_DIR):
         if f.startswith('portfolio_') and f.endswith('.json'):
             portfolio_id = f.replace('portfolio_', '').replace('.json', '')
             portfolios.append(portfolio_id)
     return portfolios
+
+# Legacy alias for backward compatibility
+listar_portfolios = list_portfolios
 

@@ -1,242 +1,254 @@
 """
-Proveedor de Datos de Mercado (OpenBB + Yahoo Finance)
-Centraliza todas las llamadas a APIs de datos financieros.
+Market Data Provider (OpenBB + Yahoo Finance).
+
+Centralizes all calls to financial data APIs.
 """
 import logging
 from datetime import datetime, timedelta
 from typing import Dict, Optional, List
 from dataclasses import dataclass
 
-# Configurar logging
+# Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("DataProvider")
 
+
 @dataclass
 class Quote:
-    """Cotización de un activo"""
+    """Asset quote with current price data."""
     ticker: str
-    precio: float
-    cambio_pct: float
-    moneda: str
+    price: float
+    change_pct: float
+    currency: str
     timestamp: datetime
-    nombre: Optional[str] = None
-    
+    name: Optional[str] = None
+
+
 @dataclass
 class HistoricalData:
-    """Datos históricos de un activo"""
+    """Historical data for an asset."""
     ticker: str
-    precios: List[float]
-    fechas: List[datetime]
-    rendimiento_pct: float
-    volatilidad: float
+    prices: List[float]
+    dates: List[datetime]
+    return_pct: float
+    volatility: float
 
 
 class DataProvider:
     """
-    Proveedor de datos de mercado usando OpenBB.
-    Centraliza todas las llamadas a APIs de datos financieros.
+    Market data provider using OpenBB.
+    Centralizes all calls to financial data APIs.
     """
-    
+
     def __init__(self):
-        self.cache = {}
+        self.cache: Dict = {}
         self.cache_duration = timedelta(minutes=5)
         self.eur_usd_rate = 0.92  # Fallback
         self._init_openbb()
-    
+
     def _init_openbb(self):
-        """Inicializa OpenBB"""
+        """Initialize OpenBB."""
         try:
             from openbb import obb
             self.obb = obb
-            logger.info("✅ OpenBB inicializado correctamente")
+            logger.info("✅ OpenBB initialized successfully")
         except ImportError:
-            logger.error("❌ OpenBB no está instalado. Ejecuta: pip install openbb")
+            logger.error("❌ OpenBB not installed. Run: pip install openbb")
             self.obb = None
-    
-    def obtener_tipo_cambio(self) -> float:
+
+    def get_exchange_rate(self) -> float:
         """
-        Obtiene el tipo de cambio EUR/USD en tiempo real.
-        Retorna cuántos EUR vale 1 USD.
+        Get real-time EUR/USD exchange rate.
+        Returns how many EUR 1 USD is worth.
         """
         if not self.obb:
             return self.eur_usd_rate
-            
+
         try:
-            logger.info("💱 Consultando tipo de cambio EUR/USD...")
+            logger.info("💱 Fetching EUR/USD exchange rate...")
             quote = self.obb.equity.price.quote("EURUSD=X", provider="yfinance")
-            
+
             if quote and len(quote.results) > 0:
                 q = quote.results[0]
-                # EURUSD=X da cuántos USD vale 1 EUR, necesitamos el inverso
+                # EURUSD=X gives how many USD 1 EUR is worth, we need the inverse
                 rate = getattr(q, 'last_price', None) or getattr(q, 'prev_close', None)
                 if rate:
-                    self.eur_usd_rate = 1 / rate  # Invertimos para tener EUR por USD
-                    logger.info(f"✅ Tipo de cambio: 1 USD = {self.eur_usd_rate:.4f} EUR")
-                    
+                    self.eur_usd_rate = 1 / rate  # Invert to get EUR per USD
+                    logger.info(f"✅ Exchange rate: 1 USD = {self.eur_usd_rate:.4f} EUR")
+
             return self.eur_usd_rate
-            
+
         except Exception as e:
-            logger.warning(f"⚠️ Error obteniendo tipo de cambio: {e}")
+            logger.warning(f"⚠️ Error fetching exchange rate: {e}")
             return self.eur_usd_rate
-    
-    def obtener_cotizacion(self, ticker: str) -> Optional[Quote]:
+
+    def get_quote(self, ticker: str) -> Optional[Quote]:
         """
-        Obtiene la cotización actual de un activo.
-        
+        Get current quote for an asset.
+
         Args:
-            ticker: Símbolo del activo (ej: "AAPL", "IWDA.AS", "BTC-USD")
-            
+            ticker: Asset symbol (e.g., "AAPL", "IWDA.AS", "BTC-USD")
+
         Returns:
-            Quote con precio actual o None si hay error
+            Quote with current price or None if error
         """
         if not self.obb:
             return None
-            
-        # Verificar cache
+
+        # Check cache
         cache_key = f"quote_{ticker}"
         if cache_key in self.cache:
             cached, timestamp = self.cache[cache_key]
             if datetime.now() - timestamp < self.cache_duration:
                 return cached
-        
+
         try:
-            logger.info(f"📊 Obteniendo cotización de {ticker}...")
+            logger.info(f"📊 Fetching quote for {ticker}...")
             quote = self.obb.equity.price.quote(ticker, provider='yfinance')
-            
+
             if quote and len(quote.results) > 0:
                 q = quote.results[0]
-                precio = getattr(q, 'last_price', None) or getattr(q, 'prev_close', None)
-                cambio = getattr(q, 'change_percent', 0) or 0
-                nombre = getattr(q, 'name', ticker)
-                
-                if precio:
+                price = getattr(q, 'last_price', None) or getattr(q, 'prev_close', None)
+                change = getattr(q, 'change_percent', 0) or 0
+                name = getattr(q, 'name', ticker)
+
+                if price:
                     result = Quote(
                         ticker=ticker,
-                        precio=precio,
-                        cambio_pct=cambio,
-                        moneda='USD' if not ticker.endswith(('.AS', '.DE', '.MC', '.PA')) else 'EUR',
+                        price=price,
+                        change_pct=change,
+                        currency='USD' if not ticker.endswith(('.AS', '.DE', '.MC', '.PA')) else 'EUR',
                         timestamp=datetime.now(),
-                        nombre=nombre
+                        name=name
                     )
                     self.cache[cache_key] = (result, datetime.now())
-                    logger.info(f"✅ {ticker}: ${precio:.2f} ({cambio:+.2f}%)")
+                    logger.info(f"✅ {ticker}: ${price:.2f} ({change:+.2f}%)")
                     return result
-                    
+
         except Exception as e:
-            logger.error(f"❌ Error obteniendo {ticker}: {e}")
-            
+            logger.error(f"❌ Error fetching {ticker}: {e}")
+
         return None
-    
-    def obtener_cotizaciones_batch(self, tickers: List[str]) -> Dict[str, Quote]:
+
+    def get_quotes_batch(self, tickers: List[str]) -> Dict[str, Quote]:
         """
-        Obtiene cotizaciones de múltiples activos.
-        
+        Get quotes for multiple assets.
+
         Args:
-            tickers: Lista de símbolos
-            
+            tickers: List of symbols
+
         Returns:
-            Diccionario ticker -> Quote
+            Dictionary ticker -> Quote
         """
-        resultados = {}
+        results = {}
         for ticker in tickers:
-            quote = self.obtener_cotizacion(ticker)
+            quote = self.get_quote(ticker)
             if quote:
-                resultados[ticker] = quote
-        return resultados
-    
-    def obtener_historico(self, ticker: str, dias: int = 365) -> Optional[HistoricalData]:
+                results[ticker] = quote
+        return results
+
+    def get_historical(self, ticker: str, days: int = 365) -> Optional[HistoricalData]:
         """
-        Obtiene datos históricos de un activo.
-        
+        Get historical data for an asset.
+
         Args:
-            ticker: Símbolo del activo
-            dias: Número de días hacia atrás
-            
+            ticker: Asset symbol
+            days: Number of days to look back
+
         Returns:
-            HistoricalData con precios y métricas
+            HistoricalData with prices and metrics
         """
         if not self.obb:
             return None
-            
+
         try:
             end_date = datetime.now()
-            start_date = end_date - timedelta(days=dias)
-            
-            logger.info(f"📈 Obteniendo histórico de {ticker} ({dias} días)...")
-            
+            start_date = end_date - timedelta(days=days)
+
+            logger.info(f"📈 Fetching historical data for {ticker} ({days} days)...")
+
             hist = self.obb.equity.price.historical(
                 ticker,
                 start_date=start_date.strftime('%Y-%m-%d'),
                 end_date=end_date.strftime('%Y-%m-%d'),
                 provider='yfinance'
             )
-            
+
             if hist and len(hist.results) > 0:
-                precios = [r.close for r in hist.results if r.close]
-                fechas = [r.date for r in hist.results if r.close]
-                
-                if len(precios) > 1:
-                    # Calcular rendimiento
-                    rendimiento = ((precios[-1] / precios[0]) - 1) * 100
-                    
-                    # Calcular volatilidad anualizada
+                prices = [r.close for r in hist.results if r.close]
+                dates = [r.date for r in hist.results if r.close]
+
+                if len(prices) > 1:
+                    # Calculate return
+                    return_pct = ((prices[-1] / prices[0]) - 1) * 100
+
+                    # Calculate annualized volatility
                     import numpy as np
-                    retornos = np.diff(precios) / precios[:-1]
-                    volatilidad = np.std(retornos) * np.sqrt(252) * 100
-                    
+                    returns = np.diff(prices) / prices[:-1]
+                    volatility = np.std(returns) * np.sqrt(252) * 100
+
                     return HistoricalData(
                         ticker=ticker,
-                        precios=precios,
-                        fechas=fechas,
-                        rendimiento_pct=rendimiento,
-                        volatilidad=volatilidad
+                        prices=prices,
+                        dates=dates,
+                        return_pct=return_pct,
+                        volatility=volatility
                     )
-                    
+
         except Exception as e:
-            logger.error(f"❌ Error obteniendo histórico de {ticker}: {e}")
-            
+            logger.error(f"❌ Error fetching historical data for {ticker}: {e}")
+
         return None
-    
-    def convertir_a_eur(self, valor_usd: float) -> float:
-        """Convierte USD a EUR usando el tipo de cambio actual"""
-        return valor_usd * self.eur_usd_rate
-    
-    def obtener_info_mercado(self) -> Dict:
+
+    def convert_to_eur(self, value_usd: float) -> float:
+        """Convert USD to EUR using the current exchange rate."""
+        return value_usd * self.eur_usd_rate
+
+    def get_market_info(self) -> Dict:
         """
-        Obtiene información general del mercado.
-        
+        Get general market information.
+
         Returns:
-            Diccionario con índices principales
+            Dictionary with main indices
         """
         indices = {
             'SPY': 'S&P 500',
             'QQQ': 'Nasdaq 100',
-            'EWG': 'DAX (Alemania)',
-            'EWQ': 'CAC 40 (Francia)',
+            'EWG': 'DAX (Germany)',
+            'EWQ': 'CAC 40 (France)',
         }
-        
+
         info = {
             'timestamp': datetime.now().isoformat(),
-            'eur_usd': self.obtener_tipo_cambio(),
+            'eur_usd': self.get_exchange_rate(),
             'indices': {}
         }
-        
-        for ticker, nombre in indices.items():
-            quote = self.obtener_cotizacion(ticker)
+
+        for ticker, name in indices.items():
+            quote = self.get_quote(ticker)
             if quote:
-                info['indices'][nombre] = {
-                    'precio': quote.precio,
-                    'cambio_pct': quote.cambio_pct
+                info['indices'][name] = {
+                    'price': quote.price,
+                    'change_pct': quote.change_pct
                 }
-        
+
         return info
 
+    # Legacy method aliases for backward compatibility
+    obtener_tipo_cambio = get_exchange_rate
+    obtener_cotizacion = get_quote
+    obtener_cotizaciones_batch = get_quotes_batch
+    obtener_historico = get_historical
+    convertir_a_eur = convert_to_eur
+    obtener_info_mercado = get_market_info
 
-# Singleton para uso global
-_data_provider = None
+
+# Singleton for global use
+_data_provider: Optional[DataProvider] = None
+
 
 def get_data_provider() -> DataProvider:
-    """Obtiene la instancia singleton del DataProvider"""
+    """Get the singleton DataProvider instance."""
     global _data_provider
     if _data_provider is None:
         _data_provider = DataProvider()
