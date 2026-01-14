@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { MessageSquare, LayoutDashboard, FileText, Calendar, TrendingUp, Settings } from 'lucide-react'
+import { MessageSquare, LayoutDashboard, FileText, Calendar, TrendingUp, Settings, Shield } from 'lucide-react'
 import DashboardMulti from '@/components/DashboardMulti'
+import RiskAnalysis from '@/components/RiskAnalysis'
 import ChatPanel from '@/components/ChatPanel'
 import PortfolioSelector from '@/components/PortfolioSelector'
 import InvestmentPlan from '@/components/InvestmentPlan'
@@ -12,7 +13,7 @@ import { ALL_PORTFOLIOS, PortfolioId } from '@/lib/portfolioData'
 import { ALL_OPERATIONS } from '@/lib/portfolioPlans'
 
 export default function Home() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'plan' | 'performance' | 'setup' | 'chat' | 'docs'>('dashboard')
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'risk' | 'plan' | 'performance' | 'setup' | 'chat' | 'docs'>('dashboard')
   const [selectedPortfolio, setSelectedPortfolio] = useState<PortfolioId>('salva')
 
   const currentPortfolio = ALL_PORTFOLIOS[selectedPortfolio]
@@ -37,6 +38,13 @@ export default function Home() {
               onClick={() => setActiveTab('dashboard')}
               icon={<LayoutDashboard className="w-4 h-4" />}
               label="Dashboard"
+            />
+
+            <TabButton
+              active={activeTab === 'risk'}
+              onClick={() => setActiveTab('risk')}
+              icon={<Shield className="w-4 h-4" />}
+              label="Risk Analysis"
             />
 
             <TabButton
@@ -82,6 +90,10 @@ export default function Home() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {activeTab === 'dashboard' && (
           <DashboardMulti portfolio={currentPortfolio} />
+        )}
+
+        {activeTab === 'risk' && (
+          <RiskAnalysis portfolioId={selectedPortfolio} />
         )}
 
         {activeTab === 'plan' && (

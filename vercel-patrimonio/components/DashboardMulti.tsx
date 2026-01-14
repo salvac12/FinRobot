@@ -1,7 +1,8 @@
 'use client'
 
-import { TrendingUp, TrendingDown, Wallet, PieChart, AlertCircle } from 'lucide-react'
+import { TrendingUp, TrendingDown, Wallet, PieChart as PieChartIcon, AlertCircle } from 'lucide-react'
 import { Portfolio } from '@/lib/portfolioData'
+import { DistributionPieChartCompact } from './DistributionPieChart'
 
 type Props = {
   portfolio: Portfolio
@@ -37,7 +38,7 @@ export default function DashboardMulti({ portfolio }: Props) {
         <MetricCard
           title="Posiciones"
           value={portfolio.posiciones_count.toString()}
-          icon={<PieChart className="w-6 h-6" />}
+          icon={<PieChartIcon className="w-6 h-6" />}
         />
 
         <MetricCard
@@ -82,44 +83,52 @@ export default function DashboardMulti({ portfolio }: Props) {
       {/* Distribución */}
       <div className="bg-white rounded-lg shadow p-6">
         <h2 className="text-xl font-bold mb-4">📊 Distribución Actual vs Objetivo</h2>
-        <div className="space-y-4">
-          {Object.entries(portfolio.distribucion).map(([key, data]) => {
-            if (!data || data.valor === 0) return null
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Pie Chart */}
+          <div className="flex items-center justify-center">
+            <DistributionPieChartCompact distribution={portfolio.distribucion} />
+          </div>
 
-            const categoryNames: Record<string, string> = {
-              renta_variable: 'Renta Variable',
-              renta_fija: 'Renta Fija',
-              oro: 'Oro',
-              liquidez: 'Liquidez'
-            }
+          {/* Progress Bars */}
+          <div className="md:col-span-2 space-y-4">
+            {Object.entries(portfolio.distribucion).map(([key, data]) => {
+              if (!data || data.valor === 0) return null
 
-            return (
-              <div key={key}>
-                <div className="flex justify-between mb-2">
-                  <span className="font-medium">{categoryNames[key] || key}</span>
-                  <span className="text-sm text-slate-600">
-                    Actual: {data.actual.toFixed(1)}% |
-                    Objetivo: {data.objetivo.toFixed(1)}% |
-                    €{data.valor.toLocaleString()}
-                  </span>
+              const categoryNames: Record<string, string> = {
+                renta_variable: 'Renta Variable',
+                renta_fija: 'Renta Fija',
+                oro: 'Oro',
+                liquidez: 'Liquidez'
+              }
+
+              return (
+                <div key={key}>
+                  <div className="flex justify-between mb-2">
+                    <span className="font-medium">{categoryNames[key] || key}</span>
+                    <span className="text-sm text-slate-600">
+                      Actual: {data.actual.toFixed(1)}% |
+                      Objetivo: {data.objetivo.toFixed(1)}% |
+                      €{data.valor.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="w-full bg-slate-200 rounded-full h-3">
+                    <div
+                      className={`h-3 rounded-full transition-all ${
+                        data.actual > data.objetivo ? 'bg-yellow-500' :
+                        data.actual < data.objetivo ? 'bg-orange-500' :
+                        'bg-green-500'
+                      }`}
+                      style={{ width: `${Math.min(data.actual, 100)}%` }}
+                    />
+                  </div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    Desviación: {(data.actual - data.objetivo).toFixed(1)}%
+                    {Math.abs(data.actual - data.objetivo) > 5 && ' ⚠️'}
+                  </div>
                 </div>
-                <div className="w-full bg-slate-200 rounded-full h-3">
-                  <div
-                    className={`h-3 rounded-full transition-all ${
-                      data.actual > data.objetivo ? 'bg-yellow-500' :
-                      data.actual < data.objetivo ? 'bg-orange-500' :
-                      'bg-green-500'
-                    }`}
-                    style={{ width: `${Math.min(data.actual, 100)}%` }}
-                  />
-                </div>
-                <div className="text-xs text-slate-500 mt-1">
-                  Desviación: {(data.actual - data.objetivo).toFixed(1)}%
-                  {Math.abs(data.actual - data.objetivo) > 5 && ' ⚠️'}
-                </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
         </div>
       </div>
 
