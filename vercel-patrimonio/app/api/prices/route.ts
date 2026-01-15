@@ -38,7 +38,7 @@ export async function GET(request: Request) {
     const etfTickers: string[] = []
     const cryptoTickers: string[] = []
 
-    tickers.forEach(ticker => {
+    tickers.forEach((ticker: string) => {
       if (ticker === 'BTC' || ticker === 'ETH') {
         cryptoTickers.push(ticker)
       } else {
@@ -163,6 +163,7 @@ async function fetchCoinGeckoPrices(tickers: string[]): Promise<Record<string, a
 
     tickers.forEach((ticker, index) => {
       const coinId = coinIds[index]
+      if (!coinId) return
       const coinData = data[coinId]
 
       if (coinData) {

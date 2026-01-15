@@ -7,7 +7,7 @@ let openai: OpenAI | null = null
 function getOpenAI() {
   if (!openai) {
     openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY || 'dummy-key-for-build',
+      apiKey: process.env['OPENAI_API_KEY'] || 'dummy-key-for-build',
     })
   }
   return openai
@@ -202,7 +202,8 @@ export async function POST(request: Request) {
     const { message, history, portfolioId } = validation.data
 
     // Get portfolio-specific context
-    const portfolioContext = PORTFOLIO_CONTEXTS[portfolioId]
+    const portfolioKey = portfolioId ?? 'salva'
+    const portfolioContext = PORTFOLIO_CONTEXTS[portfolioKey as keyof typeof PORTFOLIO_CONTEXTS]
 
     const systemContext = `Eres FinRobot, un asesor financiero personal especializado para la familia Carrillo-Bardo.
 
@@ -230,8 +231,8 @@ Responde de forma clara y accionable.`
 
     const messages = [
       { role: 'system' as const, content: systemContext },
-      ...history.map((msg: any) => ({
-        role: msg.role,
+      ...(history ?? []).map((msg: { role: string; content: string }) => ({
+        role: msg.role as 'user' | 'assistant',
         content: msg.content
       })),
       { role: 'user' as const, content: message }

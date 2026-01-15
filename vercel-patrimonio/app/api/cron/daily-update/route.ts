@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   try {
     // Verificar que la request viene del cron de Vercel
     const authHeader = request.headers.get('authorization')
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    if (authHeader !== `Bearer ${process.env['CRON_SECRET']}`) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
@@ -83,8 +83,9 @@ async function updateAllPrices() {
 
   // Llamar a la API de precios
   const tickersParam = uniqueTickers.join(',')
-  const baseUrl = process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
+  const vercelUrl = process.env['VERCEL_URL']
+  const baseUrl = vercelUrl
+    ? `https://${vercelUrl}`
     : 'http://localhost:3000'
 
   const response = await fetch(`${baseUrl}/api/prices?tickers=${tickersParam}`)
@@ -192,6 +193,9 @@ async function detectSignificantChanges(currentSnapshot: any, dates: string[]) {
 
   // Obtener snapshot de ayer
   const yesterdayDate = dates[dates.length - 1]
+  if (!yesterdayDate) {
+    return alerts // No date available
+  }
   const yesterdaySnapshot = await kv.get<any>(getSnapshotKey(yesterdayDate))
 
   if (!yesterdaySnapshot) {

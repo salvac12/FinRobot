@@ -133,7 +133,7 @@ export async function GET() {
 
   try {
     const today = new Date()
-    const todayStr = today.toISOString().split('T')[0]
+    const todayStr = today.toISOString().split('T')[0] as string
     const ytdBaseDate = '2026-01-02' // 2 Enero (mercados cerrados 1 Enero)
 
     // Fecha de ayer
@@ -143,7 +143,7 @@ export async function GET() {
     while (yesterday.getDay() === 0 || yesterday.getDay() === 6) {
       yesterday.setDate(yesterday.getDate() - 1)
     }
-    const yesterdayStr = yesterday.toISOString().split('T')[0]
+    const yesterdayStr = yesterday.toISOString().split('T')[0] as string
 
     let ytdStartValue = 0  // Valor base para calcular YTD
     let yesterdayValue = 0 // Valor de ayer

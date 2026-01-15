@@ -53,7 +53,9 @@ export default function HistoricalCharts() {
   // Calcular cambios diarios
   const dailyChanges = data.map((d, i) => {
     if (i === 0) return { ...d, dailyChange: 0, dailyChangePct: 0 }
-    const prevValue = data[i - 1].value
+    const prevData = data[i - 1]
+    if (!prevData) return { ...d, dailyChange: 0, dailyChangePct: 0 }
+    const prevValue = prevData.value
     const change = d.value - prevValue
     const changePct = (change / prevValue) * 100
     return { ...d, dailyChange: change, dailyChangePct: changePct }

@@ -91,7 +91,7 @@ export default function PerformanceTrackerEnhanced() {
     try {
       const snapshot = {
         timestamp: new Date().toISOString(),
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toISOString().split('T')[0] as string,
         totalValue: parseFloat(totalStats.totalValue),
         totalCost: parseFloat(totalStats.totalCost),
         totalPnL: parseFloat(totalStats.totalPnL),

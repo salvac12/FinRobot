@@ -164,7 +164,7 @@ function TabButton({
   onClick: () => void
   icon: React.ReactNode
   label: string
-  badge?: number
+  badge?: number | undefined
 }) {
   return (
     <button

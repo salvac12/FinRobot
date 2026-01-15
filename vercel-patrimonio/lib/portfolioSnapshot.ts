@@ -125,6 +125,7 @@ export function calculatePerformanceMetrics(
   for (let i = 1; i < sortedSnapshots.length; i++) {
     const prev = sortedSnapshots[i - 1]
     const curr = sortedSnapshots[i]
+    if (!prev || !curr) continue
     const dayReturn = curr.totalValue - prev.totalValue
     const dayReturnPct = (dayReturn / prev.totalValue) * 100
 
@@ -172,7 +173,7 @@ export function getSnapshotListKey(): string {
 
 // Helper para formatear fechas
 export function formatDateForSnapshot(date: Date = new Date()): string {
-  return date.toISOString().split('T')[0] // YYYY-MM-DD
+  return date.toISOString().split('T')[0] as string // YYYY-MM-DD
 }
 
 export function formatTimestampForSnapshot(date: Date = new Date()): string {

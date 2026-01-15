@@ -4,7 +4,7 @@
 export type Position = {
   id: string
   ticker: string
-  isin?: string
+  isin?: string | undefined
   nombre: string
   broker: 'Indexa' | 'Bankinter' | 'Andbank' | 'GDAF' | 'Varios'
   categoria: 'RV' | 'RF' | 'Oro' | 'Cripto' | 'Liquidez' | 'Commodities' | 'Nuclear'
@@ -16,21 +16,21 @@ export type Position = {
   fechaCompra: string
 
   // Datos actuales (se actualizarán con API)
-  currentPrice?: number
-  currentValue?: number
-  pnl?: number
-  pnlPct?: number
+  currentPrice?: number | undefined
+  currentValue?: number | undefined
+  pnl?: number | undefined
+  pnlPct?: number | undefined
 
   // Histórico
-  ytdReturn?: number // Return Year-to-Date
-  allTimeHigh?: number
-  allTimeLow?: number
+  ytdReturn?: number | undefined // Return Year-to-Date
+  allTimeHigh?: number | undefined
+  allTimeLow?: number | undefined
 
   // Metadata
   currency: 'EUR' | 'USD'
   type: 'ETF' | 'Fondo' | 'Acción' | 'Commodity' | 'Cripto' | 'Cash'
-  region?: string
-  sector?: string
+  region?: string | undefined
+  sector?: string | undefined
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

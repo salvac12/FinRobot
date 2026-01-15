@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { ALL_TRACKED_POSITIONS, TrackedPosition } from './portfolioTracking'
 
 // URL del servidor de precios OpenBB (Python) - solo para desarrollo local
-const PRICE_SERVER_URL = process.env.NEXT_PUBLIC_PRICE_SERVER_URL || 'http://localhost:8000'
+const PRICE_SERVER_URL = process.env['NEXT_PUBLIC_PRICE_SERVER_URL'] || 'http://localhost:8000'
 
 // Detectar si estamos en Vercel (producción) o en desarrollo local
 const IS_VERCEL = typeof window !== 'undefined' && !window.location.hostname.includes('localhost')
@@ -211,6 +211,7 @@ export function useLivePrices(autoRefreshInterval?: number) {
       const interval = setInterval(fetchLivePrices, autoRefreshInterval)
       return () => clearInterval(interval)
     }
+    return undefined
   }, [fetchLivePrices, autoRefreshInterval])
 
   return {

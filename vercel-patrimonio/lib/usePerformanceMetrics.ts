@@ -1,116 +1,74 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { PerformanceMetrics, PortfolioSnapshot, calculatePerformanceMetrics } from './portfolioSnapshot'
-import { getTotalStats } from './portfolioTracking'
+import { PerformanceMetrics, PortfolioSnapshot } from './portfolioSnapshot'
+import {
+  getTotalStats,
+  calculateYTDReturn,
+  calculateDailyReturn,
+  validateMetrics
+} from './portfolioTracking'
 
+/**
+ * Hook to get performance metrics calculated locally
+ * Uses data from portfolioTracking.ts instead of unreliable external APIs
+ */
 export function usePerformanceMetrics() {
   const [metrics, setMetrics] = useState<PerformanceMetrics | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchMetrics()
+    calculateMetrics()
   }, [])
 
-  async function fetchMetrics() {
+  function calculateMetrics() {
     try {
       setLoading(true)
       setError(null)
 
-      // Primero intentar obtener métricas calculadas con Yahoo Finance
-      try {
-        const historicalResponse = await fetch('/api/historical-metrics')
-        if (historicalResponse.ok) {
-          const historicalData = await historicalResponse.json()
-          if (historicalData.success && historicalData.metrics) {
-            // Obtener datos actuales para complementar
-            const currentStats = getTotalStats()
-            const currentValue = parseFloat(currentStats.totalValue)
-            const totalCost = parseFloat(currentStats.totalCost)
-
-            // Recalcular con valor actual real
-            const ytdReturn = currentValue - historicalData.metrics.ytdStartValue
-            const ytdReturnPct = historicalData.metrics.ytdStartValue > 0
-              ? (ytdReturn / historicalData.metrics.ytdStartValue) * 100
-              : 0
-
-            const dailyReturn = currentValue - historicalData.metrics.yesterdayValue
-            const dailyReturnPct = historicalData.metrics.yesterdayValue > 0
-              ? (dailyReturn / historicalData.metrics.yesterdayValue) * 100
-              : 0
-
-            setMetrics({
-              totalReturn: currentValue - totalCost,
-              totalReturnPct: ((currentValue - totalCost) / totalCost) * 100,
-              ytdReturn,
-              ytdReturnPct,
-              ytdStartValue: historicalData.metrics.ytdStartValue,
-              dailyReturn,
-              dailyReturnPct,
-              yesterdayValue: historicalData.metrics.yesterdayValue,
-              bestDay: null,
-              worstDay: null
-            })
-            return
-          }
-        }
-      } catch (historicalError) {
-        console.warn('Historical metrics API failed, falling back to snapshots:', historicalError)
-      }
-
-      // Fallback: Obtener snapshots históricos
-      const response = await fetch('/api/snapshot?days=365')
-
-      if (!response.ok) {
-        throw new Error('Error obteniendo snapshots')
-      }
-
-      const data = await response.json()
-      const snapshots: PortfolioSnapshot[] = data.snapshots || []
-
-      // Obtener datos actuales
+      // Get current totals from the authoritative source
       const currentStats = getTotalStats()
+      const totalValue = parseFloat(currentStats.totalValue)
+      const totalCost = parseFloat(currentStats.totalCost)
+      const totalPnL = parseFloat(currentStats.totalPnL)
+      const totalPnLPct = parseFloat(currentStats.totalPnLPct)
 
-      // Crear snapshot actual
-      const currentSnapshot: PortfolioSnapshot = {
-        timestamp: new Date().toISOString(),
-        date: new Date().toISOString().split('T')[0],
-        totalValue: parseFloat(currentStats.totalValue),
-        totalCost: parseFloat(currentStats.totalCost),
-        totalPnL: parseFloat(currentStats.totalPnL),
-        totalPnLPct: parseFloat(currentStats.totalPnLPct),
-        rvValue: 0,
-        rvCost: 0,
-        rvPnL: 0,
-        rvPnLPct: 0,
-        rfValue: 0,
-        rfCost: 0,
-        rfPnL: 0,
-        rfPnLPct: 0,
-        indexaValue: 0,
-        indexaPnL: 0,
-        bankinterValue: 0,
-        bankinterPnL: 0,
-        andbankValue: 0,
-        andbankPnL: 0,
-        oroValue: 0,
-        oroPnL: 0,
-        criptoValue: 0,
-        criptoPnL: 0,
-        liquidezValue: 0,
-        positions: []
+      // Calculate YTD using local function (no external API)
+      const ytdStats = calculateYTDReturn()
+
+      // Calculate daily return (returns 0 without reliable historical data)
+      const dailyStats = calculateDailyReturn()
+
+      // Validate the calculated metrics
+      const validation = validateMetrics({
+        ytdReturnPct: ytdStats.ytdReturnPct,
+        dailyReturnPct: dailyStats.dailyReturnPct
+      })
+
+      if (!validation.valid) {
+        console.warn('Metrics validation warnings:', validation.warnings)
       }
 
-      // Calcular métricas
-      const calculatedMetrics = calculatePerformanceMetrics(snapshots, currentSnapshot)
-      setMetrics(calculatedMetrics)
+      setMetrics({
+        totalReturn: totalPnL,
+        totalReturnPct: totalPnLPct,
+        ytdReturn: ytdStats.ytdReturn,
+        ytdReturnPct: ytdStats.ytdReturnPct,
+        ytdStartValue: ytdStats.ytdStartValue,
+        dailyReturn: dailyStats.dailyReturn,
+        dailyReturnPct: dailyStats.dailyReturnPct,
+        yesterdayValue: dailyStats.yesterdayValue,
+        bestDay: null,
+        worstDay: null
+      })
 
-    } catch (err: any) {
-      console.error('Error fetching metrics:', err)
-      setError(err.message)
+    } catch (err: unknown) {
+      console.error('Error calculating metrics:', err)
+      const errorMessage = err instanceof Error ? err.message : 'Unknown error'
+      setError(errorMessage)
 
-      // Métricas por defecto si hay error
+      // Fallback to basic metrics if calculation fails
       const currentStats = getTotalStats()
       setMetrics({
         totalReturn: parseFloat(currentStats.totalPnL),
@@ -129,7 +87,7 @@ export function usePerformanceMetrics() {
     }
   }
 
-  return { metrics, loading, error, refetch: fetchMetrics }
+  return { metrics, loading, error, refetch: calculateMetrics }
 }
 
 // Hook para guardar snapshot actual
